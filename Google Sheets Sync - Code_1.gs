@@ -569,6 +569,54 @@ function sendCashAddedChangeEmail_(b) {
 }
 
 /**
+ * LOCKER ENTRY EMAIL — vendor change, branch transfer, Cash In, Cash Out.
+ * Sent by ChangeDeno / the Cash Locker right after such an entry is saved.
+ * Emailed to CASH_ADDED_NOTIFY_EMAIL and logged in a "LockerEntryLog" tab.
+ */
+function sendLockerEntryEmail_(b) {
+  try {
+    var rows = Array.isArray(b.denominations) ? b.denominations.filter(function (r) { return Number(r.qty) > 0; }) : [];
+    var kind = String(b.kindLabel || 'Locker entry');
+    var sgn = b.direction === 'out' ? '-' : b.direction === 'move' ? '' : '+';
+    var subject = kind + ' - ' + (b.storeLine || b.store || '') + ' - ' + inr_(b.amount) + ' - ' + (b.refId || '');
+    var lines = [
+      ['Entry', kind], ['Reference', b.refId], ['Store', b.storeLine || b.store], ['Date & time', b.when],
+      ['Recorded by', b.handler], ['Reason / category', b.category]
+    ];
+    if (b.remarks) lines.push(['Remarks', b.remarks]);
+    (b.extra || []).forEach(function (x) { lines.push([x[0], x[1]]); });
+    var text = kind.toUpperCase() + '\n\n' + lines.map(function (l) { return l[0] + ': ' + (l[1] || ''); }).join('\n') +
+      '\n\nDENOMINATIONS\n' + rows.map(function (r) { return r.label + ' x ' + r.qty + ' = ' + inr_(r.amount); }).join('\n') +
+      '\n\nAMOUNT: ' + sgn + inr_(b.amount) + '\n' +
+      (b.balances || []).map(function (x) { return 'Locker balance after - ' + x.store + ': ' + inr_(x.balance); }).join('\n') + '\n';
+    var td = 'style="padding:6px 10px;border:1px solid #e2e8f0;"';
+    var tdr = 'style="padding:6px 10px;border:1px solid #e2e8f0;text-align:right;"';
+    var color = b.direction === 'out' ? '#b91c1c' : b.direction === 'move' ? '#1d4ed8' : '#047857';
+    var html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a;">' +
+      '<h2 style="margin:0 0 10px;color:' + color + ';">' + esc_(kind) + ' &mdash; ' + sgn + inr_(b.amount) + '</h2>' +
+      '<table style="border-collapse:collapse;margin-bottom:14px;">' + lines.map(function (l) {
+        return '<tr><td ' + td + '><b>' + esc_(l[0]) + '</b></td><td ' + td + '>' + esc_(l[1]) + '</td></tr>';
+      }).join('') + '</table>' +
+      '<table style="border-collapse:collapse;min-width:280px;"><tr style="background:#0f172a;color:#fff;"><th ' + td + '>Denomination</th><th ' + tdr + '>Qty</th><th ' + tdr + '>Amount</th></tr>' +
+      rows.map(function (r) { return '<tr><td ' + td + '>' + esc_(r.label) + '</td><td ' + tdr + '>' + esc_(r.qty) + '</td><td ' + tdr + '>' + inr_(r.amount) + '</td></tr>'; }).join('') +
+      '<tr style="font-weight:bold;background:#f8fafc;"><td ' + td + ' colspan="2">TOTAL</td><td ' + tdr + '>' + inr_(b.amount) + '</td></tr></table>' +
+      ((b.balances || []).length ? '<p style="margin:14px 0 0;color:#475569;">' + b.balances.map(function (x) {
+        return 'Locker balance after &mdash; ' + esc_(x.store) + ': <b>' + inr_(x.balance) + '</b>'; }).join('<br>') + '</p>' : '') + '</div>';
+    MailApp.sendEmail({ to: CASH_ADDED_NOTIFY_EMAIL, subject: subject, body: text, htmlBody: html });
+    try {
+      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var sh = ss.getSheetByName('LockerEntryLog') || ss.insertSheet('LockerEntryLog');
+      if (sh.getLastRow() === 0) sh.appendRow(['Sent At', 'Entry', 'Reference', 'Store', 'By', 'Reason', 'Denominations', 'Amount']);
+      sh.appendRow([new Date(), kind, b.refId || '', b.storeLine || b.store || '', b.handler || '', b.category || '',
+        rows.map(function (r) { return r.label + 'x' + r.qty; }).join(', '), (b.direction === 'out' ? -1 : 1) * (Number(b.amount) || 0)]);
+    } catch (logErr) {}
+    return { ok: true, type: 'locker_entry_email', to: CASH_ADDED_NOTIFY_EMAIL };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+}
+
+/**
  * LOW CHANGE ALERT (PDF per store)
  * Sent by the Cash Locker / ChangeDeno when a store's count of any
  * denomination falls to or below its Minimum Denominations setting.
@@ -1018,7 +1066,7 @@ function doPost(e) {
     // Health check — lets the app see which features this deployment has.
     if (body && body.type === 'ping') {
       return ContentService.createTextOutput(
-        JSON.stringify({ ok: true, type: 'ping', features: ['cash_added_email', 'revert_otp', 'cash_added_change_email', 'denomination_report_email', 'soiled_notes_email', 'low_change_email', 'locker_guard'] })
+        JSON.stringify({ ok: true, type: 'ping', features: ['cash_added_email', 'revert_otp', 'cash_added_change_email', 'denomination_report_email', 'soiled_notes_email', 'low_change_email', 'locker_guard', 'locker_entry_email'] })
       ).setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -1046,6 +1094,13 @@ function doPost(e) {
     if (body && body.type === 'denomination_report_email') {
       return ContentService.createTextOutput(
         JSON.stringify(sendDenominationReport_(body))
+      ).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // Cash Locker / ChangeDeno — vendor change / transfer / cash in / cash out email.
+    if (body && body.type === 'locker_entry_email') {
+      return ContentService.createTextOutput(
+        JSON.stringify(sendLockerEntryEmail_(body))
       ).setMimeType(ContentService.MimeType.JSON);
     }
 
