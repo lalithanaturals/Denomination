@@ -281,6 +281,9 @@ function upsertLockerState_(payload) {
       if (hasBase && Number(payload.baseUpdatedAt) < storedUpdatedAt && !payload.force) {
         return { ok: false, type: 'cash_locker', conflict: true, reason: 'newer_in_cloud', updatedAt: storedUpdatedAt };
       }
+      if (inCount === 0 && storedCount > 0 && !payload.force) {
+        return { ok: false, type: 'cash_locker', conflict: true, reason: 'empty_state', updatedAt: storedUpdatedAt, stored: storedCount };
+      }
       if (!hasBase && inCount < storedCount && !payload.force) {
         return { ok: false, type: 'cash_locker', conflict: true, reason: 'fewer_entries', updatedAt: storedUpdatedAt, stored: storedCount, incoming: inCount };
       }
