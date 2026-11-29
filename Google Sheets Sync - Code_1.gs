@@ -241,29 +241,66 @@ function getOrCreateLockerStateSheet_() {
 }
 
 /**
- * Upserts the single shared locker-state row, keyed on id (always "main").
- * The full state object is stored as a JSON string in the "state" column.
+ * Saves the shared Cash Locker state — with two safety checks so a device
+ * holding an old or blank copy can never overwrite the real data:
+ *  1. payload.baseUpdatedAt = the cloud version this device last loaded or
+ *     saved. If the stored copy is newer than that, another device has saved
+ *     since → rejected as a conflict (the app then reloads the cloud copy).
+ *  2. Older app versions send no baseUpdatedAt: they may not replace a copy
+ *     that has more entries than theirs (blocks "blank device" wipes).
+ * Every copy that gets replaced is kept in the "CashLockerHistory" tab
+ * (newest 300), so any earlier state can be restored.
  */
+function lockerEntryCount_(st) {
+  st = st || {};
+  return ['transactions', 'transfers', 'vendorPayments', 'soiledNotes'].reduce(function (a, k) {
+    return a + (Array.isArray(st[k]) ? st[k].length : 0);
+  }, 0);
+}
 function upsertLockerState_(payload) {
-  var sheet = getOrCreateLockerStateSheet_();
-  var data = sheet.getDataRange().getValues();
-  var id = payload.id || 'main';
-  var rowValues = [
-    id,
-    payload.updatedAt != null ? payload.updatedAt : Date.now(),
-    JSON.stringify(payload.state || {})
-  ];
-  var matchRow = -1;
-  for (var i = 1; i < data.length; i++) {
-    if (String(data[i][0]) === id) {
-      matchRow = i + 1;
-      break;
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return { ok: false, error: 'busy, try again' }; }
+  try {
+    var sheet = getOrCreateLockerStateSheet_();
+    var data = sheet.getDataRange().getValues();
+    var id = payload.id || 'main';
+    var incoming = payload.state || {};
+    var newUpdatedAt = payload.updatedAt != null ? Number(payload.updatedAt) : Date.now();
+    var matchRow = -1, stored = null, storedUpdatedAt = 0;
+    for (var i = 1; i < data.length; i++) {
+      if (String(data[i][0]) === id) {
+        matchRow = i + 1;
+        storedUpdatedAt = Number(data[i][1]) || 0;
+        try { stored = JSON.parse(data[i][2]); } catch (e) { stored = null; }
+        break;
+      }
     }
-  }
-  if (matchRow > -1) {
-    sheet.getRange(matchRow, 1, 1, rowValues.length).setValues([rowValues]);
-  } else {
-    sheet.appendRow(rowValues);
+    if (stored) {
+      var storedCount = lockerEntryCount_(stored), inCount = lockerEntryCount_(incoming);
+      var hasBase = payload.baseUpdatedAt != null && payload.baseUpdatedAt !== '';
+      if (hasBase && Number(payload.baseUpdatedAt) < storedUpdatedAt && !payload.force) {
+        return { ok: false, type: 'cash_locker', conflict: true, reason: 'newer_in_cloud', updatedAt: storedUpdatedAt };
+      }
+      if (!hasBase && inCount < storedCount && !payload.force) {
+        return { ok: false, type: 'cash_locker', conflict: true, reason: 'fewer_entries', updatedAt: storedUpdatedAt, stored: storedCount, incoming: inCount };
+      }
+      try {
+        var ss = SpreadsheetApp.getActiveSpreadsheet();
+        var hist = ss.getSheetByName('CashLockerHistory') || ss.insertSheet('CashLockerHistory');
+        if (hist.getLastRow() === 0) { hist.appendRow(['Replaced At', 'updatedAt', 'Entries', 'Gajuwaka ₹', 'Kurmannapalem ₹', 'state']); hist.setFrozenRows(1); }
+        var val = function (b) { var V = { n500: 500, n200: 200, n100: 100, n50: 50, n20: 20, n10: 10, c5: 5, c2: 2, c1: 1 }; b = b || {}; return Object.keys(V).reduce(function (a, k) { return a + (Number(b[k]) || 0) * V[k]; }, 0); };
+        var br = stored.branches || {};
+        hist.appendRow([new Date(), storedUpdatedAt, storedCount, val(br.gajuwaka), val(br.kurmannapalem), JSON.stringify(stored)]);
+        var extra = hist.getLastRow() - 1 - 300;
+        if (extra > 0) hist.deleteRows(2, extra);
+      } catch (histErr) {}
+    }
+    var rowValues = [id, newUpdatedAt, JSON.stringify(incoming)];
+    if (matchRow > -1) sheet.getRange(matchRow, 1, 1, rowValues.length).setValues([rowValues]);
+    else sheet.appendRow(rowValues);
+    return { ok: true, type: 'cash_locker', updatedAt: newUpdatedAt };
+  } finally {
+    lock.releaseLock();
   }
 }
 
@@ -970,16 +1007,15 @@ function doPost(e) {
     // transactions, transfers, vendor payments) — pushed as one JSON blob
     // any time it changes, so another device/person sees the same numbers.
     if (body && body.type === 'cash_locker') {
-      upsertLockerState_(body);
       return ContentService.createTextOutput(
-        JSON.stringify({ ok: true, type: 'cash_locker' })
+        JSON.stringify(upsertLockerState_(body))
       ).setMimeType(ContentService.MimeType.JSON);
     }
 
     // Health check — lets the app see which features this deployment has.
     if (body && body.type === 'ping') {
       return ContentService.createTextOutput(
-        JSON.stringify({ ok: true, type: 'ping', features: ['cash_added_email', 'revert_otp', 'cash_added_change_email', 'denomination_report_email', 'soiled_notes_email', 'low_change_email'] })
+        JSON.stringify({ ok: true, type: 'ping', features: ['cash_added_email', 'revert_otp', 'cash_added_change_email', 'denomination_report_email', 'soiled_notes_email', 'low_change_email', 'locker_guard'] })
       ).setMimeType(ContentService.MimeType.JSON);
     }
 
