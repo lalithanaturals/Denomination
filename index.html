@@ -890,6 +890,105 @@
     </style>
 </head>
 <body>
+<!-- Opening animation: a pen records denominations in the register (tap to skip) -->
+<div id="dsrSplash" onclick="dsrEndSplash()">
+  <div class="dsr-book">
+    <div class="dsr-page left">
+      <div class="dsr-h">DAILY SHIFT<br>REGISTER</div>
+      <div class="dsr-meta"><span>Date</span><b class="dsr-today"></b></div>
+      <div class="dsr-meta"><span>Shift</span><b>Full Day</b></div>
+      <div class="dsr-meta"><span>Cashier</span><b class="dsr-scrib"></b></div>
+      <div class="dsr-leaf"></div>
+    </div>
+    <div class="dsr-spine"></div>
+    <div class="dsr-page right">
+      <div class="dsr-colhead"><span>DENOM</span><span>QTY</span><span>AMOUNT</span></div>
+      <div class="dsr-row r1"><span class="d">₹500</span><span class="x">×</span><span class="q">12</span><span class="e">=</span><span class="a">6,000</span><span class="tick">✓</span></div>
+      <div class="dsr-row r2"><span class="d">₹200</span><span class="x">×</span><span class="q">5</span><span class="e">=</span><span class="a">1,000</span><span class="tick">✓</span></div>
+      <div class="dsr-row r3"><span class="d">₹100</span><span class="x">×</span><span class="q">23</span><span class="e">=</span><span class="a">2,300</span><span class="tick">✓</span></div>
+      <div class="dsr-row r4"><span class="d">₹50</span><span class="x">×</span><span class="q">8</span><span class="e">=</span><span class="a">400</span><span class="tick">✓</span></div>
+      <div class="dsr-line"></div>
+      <div class="dsr-total"><span>TOTAL</span><b>₹9,700</b></div>
+      <div class="dsr-stamp">✓ VERIFIED</div>
+    </div>
+    <svg class="dsr-pen" viewBox="0 0 40 120" aria-hidden="true"><defs><linearGradient id="dsrPenG" x1="0" x2="1"><stop offset="0" stop-color="#1e3a8a"/><stop offset=".5" stop-color="#3b82f6"/><stop offset="1" stop-color="#1e3a8a"/></linearGradient></defs><rect x="12" y="0" width="16" height="84" rx="5" fill="url(#dsrPenG)"/><rect x="12" y="20" width="16" height="6" fill="#fbbf24"/><rect x="27" y="6" width="4" height="40" rx="2" fill="#cbd5e1"/><path d="M12 84 L28 84 L20 112 Z" fill="#e2e8f0"/><path d="M18 104 L22 104 L20 116 Z" fill="#0f172a"/></svg>
+  </div>
+  <div class="dsr-title">LALITHA NATURALS</div>
+  <div class="dsr-sub">Daily Shift Register</div>
+  <div class="dsr-skip">Tap to skip</div>
+</div>
+<style>
+  #dsrSplash { position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(700px 480px at 50% 38%, #166534 0%, #052e16 72%); color: #dcfce7; font-family: 'Inter', system-ui, sans-serif; cursor: pointer; transition: opacity .45s ease, transform .45s ease; overflow: hidden; }
+  #dsrSplash.out { opacity: 0; transform: scale(1.05); pointer-events: none; }
+  .dsr-book { position: relative; display: flex; width: 340px; height: 230px; perspective: 900px; animation: dsrIn .5s cubic-bezier(.2,.9,.25,1) both; }
+  .dsr-page { position: relative; width: 50%; height: 100%; background: #fffdf5; box-shadow: 0 22px 44px -18px rgba(0,0,0,.6); background-image: repeating-linear-gradient(180deg, transparent 0 23px, rgba(59,130,246,.18) 23px 24px); }
+  .dsr-page.left { border-radius: 10px 0 0 10px; padding: 16px 14px; box-sizing: border-box; transform-origin: right center; animation: dsrOpen .55s .35s cubic-bezier(.3,.7,.3,1) both; }
+  .dsr-page.right { border-radius: 0 10px 10px 0; padding: 12px 12px 10px 14px; box-sizing: border-box; background-color: #fffef8; }
+  .dsr-page.right::before { content: ""; position: absolute; left: 34px; top: 0; bottom: 0; width: 1px; background: rgba(239,68,68,.35); }
+  .dsr-spine { position: absolute; left: 50%; top: 0; bottom: 0; width: 10px; margin-left: -5px; background: linear-gradient(90deg, rgba(0,0,0,.18), rgba(0,0,0,0) 40%, rgba(0,0,0,0) 60%, rgba(0,0,0,.18)); z-index: 2; }
+  .dsr-h { font-weight: 800; color: #14532d; font-size: 15px; line-height: 1.15; letter-spacing: .04em; margin-bottom: 12px; }
+  .dsr-meta { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; color: #64748b; height: 24px; border-bottom: 1px dashed rgba(100,116,139,.25); }
+  .dsr-meta b { font-family: 'JetBrains Mono', ui-monospace, monospace; color: #1e3a8a; font-size: 11px; }
+  .dsr-scrib { display: inline-block; width: 52px; height: 10px; background: radial-gradient(ellipse at 10% 60%, #1e3a8a 0 1.5px, transparent 2px) 0 0 / 7px 10px repeat-x; opacity: .7; }
+  .dsr-leaf { position: absolute; right: 12px; bottom: 12px; width: 26px; height: 26px; border-radius: 7px; background: #15803d; opacity: .9; }
+  .dsr-leaf::after { content: ""; position: absolute; left: 7px; top: 5px; width: 12px; height: 14px; border-radius: 0 12px 0 12px; background: #bbf7d0; }
+  .dsr-colhead { display: grid; grid-template-columns: 48px 34px 1fr; font-size: 8.5px; font-weight: 800; color: #94a3b8; letter-spacing: .08em; height: 22px; align-items: end; padding-bottom: 2px; }
+  .dsr-colhead span:last-child { text-align: right; padding-right: 16px; }
+  .dsr-row { position: relative; display: grid; grid-template-columns: 30px 12px 22px 12px 1fr 14px; align-items: end; height: 24px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #1e3a8a; font-weight: 700; clip-path: inset(0 100% 0 0); }
+  .dsr-row .x, .dsr-row .e { color: #94a3b8; text-align: center; font-weight: 400; }
+  .dsr-row .a { text-align: right; padding-right: 2px; }
+  .dsr-row .tick { color: #16a34a; font-size: 11px; text-align: right; opacity: 0; }
+  .dsr-row.r1 { animation: dsrWrite .34s .95s steps(14, end) forwards; } .dsr-row.r1 .tick { animation: dsrTick .2s 1.3s forwards; }
+  .dsr-row.r2 { animation: dsrWrite .34s 1.32s steps(14, end) forwards; } .dsr-row.r2 .tick { animation: dsrTick .2s 1.67s forwards; }
+  .dsr-row.r3 { animation: dsrWrite .34s 1.69s steps(14, end) forwards; } .dsr-row.r3 .tick { animation: dsrTick .2s 2.04s forwards; }
+  .dsr-row.r4 { animation: dsrWrite .34s 2.06s steps(14, end) forwards; } .dsr-row.r4 .tick { animation: dsrTick .2s 2.41s forwards; }
+  .dsr-line { height: 0; margin: 6px 0 2px; border-top: 3px double #1e3a8a; transform: scaleX(0); transform-origin: left; animation: dsrLine .25s 2.42s ease-out forwards; }
+  .dsr-total { display: flex; justify-content: space-between; align-items: baseline; font-size: 10px; font-weight: 800; color: #64748b; letter-spacing: .08em; opacity: 0; animation: dsrFade .3s 2.55s ease-out forwards; }
+  .dsr-total b { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 15px; color: #15803d; letter-spacing: 0; padding-right: 2px; }
+  .dsr-stamp { position: absolute; right: 14px; bottom: 34px; padding: 3px 8px; border: 2px solid #dc2626; color: #dc2626; border-radius: 6px; font-weight: 900; font-size: 11px; letter-spacing: .1em; transform: rotate(-12deg) scale(2.4); opacity: 0; animation: dsrStamp .32s 2.7s cubic-bezier(.3,1.6,.5,1) forwards; }
+  .dsr-pen { position: absolute; width: 22px; height: 66px; left: 0; top: 0; z-index: 5; filter: drop-shadow(3px 6px 4px rgba(0,0,0,.35)); opacity: 0; animation: dsrPen 1.75s .9s linear forwards; }
+  .dsr-title { margin-top: 22px; font-weight: 800; letter-spacing: .12em; font-size: 18px; opacity: 0; animation: dsrUp .5s 2.75s ease-out forwards; }
+  .dsr-sub { margin-top: 4px; font-size: 11px; letter-spacing: .32em; text-transform: uppercase; color: #86efac; opacity: 0; animation: dsrUp .5s 2.85s ease-out forwards; }
+  .dsr-skip { position: absolute; bottom: 22px; font-size: 11px; color: rgba(220,252,231,.5); letter-spacing: .08em; }
+  @keyframes dsrIn { from { opacity: 0; transform: translateY(20px) scale(.86); } to { opacity: 1; transform: none; } }
+  @keyframes dsrOpen { from { transform: rotateY(-178deg); } to { transform: rotateY(0); } }
+  @keyframes dsrWrite { to { clip-path: inset(0 0 0 0); } }
+  @keyframes dsrTick { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+  @keyframes dsrLine { to { transform: scaleX(1); } }
+  @keyframes dsrFade { to { opacity: 1; } }
+  @keyframes dsrStamp { to { opacity: .9; transform: rotate(-12deg) scale(1); } }
+  @keyframes dsrUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  /* the pen's nib follows each line as it is written on the right page */
+  @keyframes dsrPen {
+    0%   { opacity: 0; transform: translate(190px, -30px) rotate(20deg); }
+    4%   { opacity: 1; transform: translate(190px, -24px) rotate(20deg); }
+    20%  { transform: translate(300px, -22px) rotate(24deg); }
+    22%  { transform: translate(190px, 2px) rotate(20deg); }
+    41%  { transform: translate(300px, 2px) rotate(24deg); }
+    43%  { transform: translate(190px, 26px) rotate(20deg); }
+    62%  { transform: translate(300px, 26px) rotate(24deg); }
+    64%  { transform: translate(190px, 50px) rotate(20deg); }
+    83%  { transform: translate(300px, 50px) rotate(24deg); }
+    90%  { transform: translate(190px, 62px) rotate(16deg); }
+    97%  { opacity: 1; transform: translate(312px, 64px) rotate(22deg); }
+    100% { opacity: 0; transform: translate(335px, 30px) rotate(32deg); }
+  }
+  @media (prefers-reduced-motion: reduce) { #dsrSplash { display: none !important; } }
+  @media print { #dsrSplash { display: none !important; } }
+</style>
+<script>
+  (function () {
+    try { var d = new Date(); var el = document.querySelector('#dsrSplash .dsr-today'); if (el) el.textContent = ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); } catch (e) {}
+    window.dsrEndSplash = function () {
+      var sp = document.getElementById('dsrSplash');
+      if (!sp || sp.classList.contains('out')) return;
+      sp.classList.add('out');
+      setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 480);
+    };
+    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(window.dsrEndSplash, reduce ? 0 : 3500);
+  })();
+</script>
 <!-- Persistent Cash Locker toggle: lives OUTSIDE #autoFitStage (which gets
      hidden while the locker is open), fixed to the same screen position at
      all times, so it never disappears or jumps when you switch between the
@@ -2542,7 +2641,7 @@
     // Bump this one line for every build/phase; every on-screen display of the
     // version (Settings modal, header label, tab title) reads from it instead
     // of being hardcoded separately. 1.0.0 = everything built through "Phase 1".
-    var APP_VERSION = '1.3.13';
+    var APP_VERSION = '1.3.14';
 
     // ===================== SHARED DATE/TIME DISPLAY FORMATTERS =====================
     // Every date/time shown to the user anywhere in the app (on-screen, print,
