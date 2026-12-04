@@ -489,6 +489,19 @@
         .c-confirm-btn.done { background: #d1fae5; border-color: #6ee7b7; color: #047857; opacity: 1; }
         .c-revert-btn.active { background: #fee2e2; border-color: #fca5a5; color: #dc2626; }
         .c-revert-btn.active:hover { background: #fecaca; }
+
+        /* Cash Added: today's additions from any device are shown read-only,
+           with "+ Add Cash Again" to add more (add-only). */
+        #caSyncedBar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: #eff6ff; border-bottom: 1px solid #bfdbfe; font-size: 10.5px; font-weight: 700; color: #1e40af; }
+        #caSyncedBar.add { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+        #caAddAgainBtn { border: 0; border-radius: 6px; padding: 4px 10px; font-weight: 800; font-size: 11px; background: #2563eb; color: #fff; cursor: pointer; white-space: nowrap; box-shadow: 0 2px 6px -2px rgba(37,99,235,.6); }
+        #caAddAgainBtn:hover { background: #1d4ed8; }
+        #cashAddedBody.ca-readonly .c-count { pointer-events: none; background: #f8fafc !important; border-color: transparent !important; color: #0f172a; font-weight: 800; box-shadow: none !important; }
+        #cashAddedBody.ca-readonly .c-act-cell button { visibility: hidden; }
+        #cashAddedBody.ca-add .c-count { pointer-events: none; background: #f8fafc !important; border-color: transparent !important; color: #0f172a; font-weight: 800; width: 40px !important; }
+        #cashAddedBody .c-extra { display: none; width: 46px; padding: 3px 4px; margin-left: 3px; text-align: center; border: 1.5px dashed #f59e0b; border-radius: 6px; background: #fffbeb; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; color: #92400e; }
+        #cashAddedBody.ca-add .c-extra { display: inline-block; }
+        #cashAddedBody .c-qty-cell { white-space: nowrap; }
         input.c-count.c-pending { border-color: #f59e0b !important; background: #fffbeb !important; }
         .c-final-btn { flex-shrink:0; padding: 6px 10px; border-radius: 6px; font-size: 11px; font-weight: 800; cursor: pointer; border: 1px solid #cbd5e1; background: #f1f5f9; color: #94a3b8; white-space: nowrap; }
         .c-final-btn.ready { background: #2563eb; border-color: #1d4ed8; color: #fff; }
@@ -1340,7 +1353,7 @@
                         <button type="button" class="btn-collapse-toggle" id="cashAddedToggle" onclick="event.stopPropagation(); toggleCollapsible('cashAddedWrap', 'cashAddedToggle')" title="Hide/show Cash Added">▾</button>
                         Cash Added
                     </span>
-                    <button class="btn-clear-mini" onclick="event.stopPropagation(); clearCategory('cash_added')">Clear</button>
+                    <button class="btn-clear-mini" id="caClearBtn" onclick="event.stopPropagation(); clearCategory('cash_added')">Clear</button>
                 </div>
                 <div id="cashAddedWrap">
                 <!-- Live Cash Locker balance for whatever branch is currently
@@ -1352,6 +1365,10 @@
                 <div id="cashAddedLockerBalRow" style="background:#ecfdf5; border-top:1px solid #a7f3d0; border-bottom:1px solid #a7f3d0; padding:6px 12px; font-size:10.5px; font-weight:700; color:#065f46; display:flex; justify-content:space-between; align-items:center;">
                     <span>💰 In Locker (<span id="cashAddedLockerBranchName">—</span>):</span>
                     <span id="cashAddedLockerBalTotal" style="font-family:'JetBrains Mono';">₹0</span>
+                </div>
+                <div id="caSyncedBar" style="display:none;">
+                    <span id="caSyncedText">✅ Cash already added today</span>
+                    <button type="button" id="caAddAgainBtn" onclick="enterCashAddedAddMode()">＋ Add Cash Again</button>
                 </div>
                 <div class="sub-header"><span>Denom</span><span>Qty &nbsp;·&nbsp; ✓ Confirm / ↺ Revert &nbsp;·&nbsp; Amount (₹)</span><span>In Locker</span></div>
                 <div class="table-scroll no-internal-scroll">
@@ -2837,7 +2854,7 @@
     // Bump this one line for every build/phase; every on-screen display of the
     // version (Settings modal, header label, tab title) reads from it instead
     // of being hardcoded separately. 1.0.0 = everything built through "Phase 1".
-    var APP_VERSION = '1.3.16';
+    var APP_VERSION = '1.3.17';
 
     // ===================== SHARED DATE/TIME DISPLAY FORMATTERS =====================
     // Every date/time shown to the user anywhere in the app (on-screen, print,
@@ -13813,6 +13830,102 @@
     // cashier can see what's actually available in the locker before
     // pulling any of it — without having to open the Cash Locker screen
     // first. Safe to call often: it's cheap and only touches text content.
+    // ===================== CASH ADDED: SHARED ACROSS DEVICES =====================
+    // Today's Cash Added for the selected store is worked out from the shared
+    // locker log (Cash Added − Returned, from every device). If something was
+    // already added today, the rows show it read-only; "+ Add Cash Again"
+    // opens small "+ add" boxes that can only add more on top.
+    let caAddModeKey = null, caSyncBusy = false;
+    function caLocalISO(ts) { const d = new Date(ts); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+    function caCurrentKey() {
+        return ((document.getElementById('branchLocation') || {}).value || '') + '|' + ((document.getElementById('regDate') || {}).value || '');
+    }
+    function lockerCashAddedNetFor(branchName, isoDate) {
+        const out = {}; if (!branchName || !isoDate || typeof lockerState === 'undefined' || !lockerState) return out;
+        const bKey = lockerBranchKeyFromName(branchName);
+        (lockerState.transactions || []).forEach(t => {
+            const kind = aeEntryKind(t);
+            if (kind !== 'TRAY' && kind !== 'TRAY_RETURN') return;
+            const tb = (typeof lockerResolveBranchKey === 'function' ? lockerResolveBranchKey(t.branch) : '') || String(t.branch || '').toLowerCase();
+            if (tb !== bKey || !t.ts || caLocalISO(t.ts) !== isoDate) return;
+            const sign = kind === 'TRAY' ? 1 : -1;
+            Object.keys(t.denoms || {}).forEach(k => { out[k] = (out[k] || 0) + sign * (Number(t.denoms[k]) || 0); });
+        });
+        Object.keys(out).forEach(k => { if (out[k] < 0) out[k] = 0; });
+        return out;
+    }
+    function syncCashAddedFromLocker() {
+        if (caSyncBusy) return;
+        const body = document.getElementById('cashAddedBody'); if (!body) return;
+        caSyncBusy = true;
+        try {
+            const key = caCurrentKey(), [branch, date] = key.split('|');
+            if (caAddModeKey && caAddModeKey !== key) caAddModeKey = null;
+            const net = lockerCashAddedNetFor(branch, date);
+            let changed = false, total = 0;
+            body.querySelectorAll('.c-count').forEach(inp => {
+                const k = inp.getAttribute('data-key'), q = net[k] || 0, val = parseFloat(inp.getAttribute('data-val')) || 0;
+                total += q * val;
+                const committed = parseInt(inp.getAttribute('data-committed-qty'), 10) || 0;
+                const typed = parseInt(inp.value, 10) || 0;
+                const dirty = typed !== committed;
+                if (!dirty && document.activeElement !== inp && committed !== q) {
+                    inp.setAttribute('data-committed-qty', String(q)); inp.value = q ? String(q) : ''; changed = true;
+                }
+            });
+            const hasPrior = total > 0;
+            const mode = !hasPrior ? 'normal' : (caAddModeKey === key ? 'add' : 'readonly');
+            caApplyMode(mode, total);
+            if (changed && typeof recalcRegister === 'function') recalcRegister();
+        } finally { caSyncBusy = false; }
+    }
+    function caApplyMode(mode, total) {
+        const body = document.getElementById('cashAddedBody'), bar = document.getElementById('caSyncedBar');
+        const txt = document.getElementById('caSyncedText'), addBtn = document.getElementById('caAddAgainBtn');
+        const clr = document.getElementById('caClearBtn'), fin = document.getElementById('cashAddedFinalRow');
+        if (!body || !bar) return;
+        body.classList.toggle('ca-readonly', mode === 'readonly');
+        body.classList.toggle('ca-add', mode === 'add');
+        body.querySelectorAll('.c-count').forEach(inp => { inp.readOnly = mode !== 'normal'; inp.tabIndex = mode === 'normal' ? 0 : -1; caEnsureExtraBox(inp, mode === 'add'); });
+        bar.style.display = mode === 'normal' ? 'none' : 'flex';
+        bar.classList.toggle('add', mode === 'add');
+        const amt = '₹' + Math.round(total).toLocaleString('en-IN');
+        if (txt) txt.textContent = mode === 'add' ? '＋ Adding more — type extra qty in the + boxes, then ✓' : '✅ Cash already added today: ' + amt + ' (all devices)';
+        if (addBtn) addBtn.style.display = mode === 'readonly' ? '' : 'none';
+        if (clr) clr.style.display = mode === 'normal' ? '' : 'none';
+        if (fin) fin.style.display = mode === 'readonly' ? 'none' : '';
+        // open the section once per store/day when cash is already added
+        const key = caCurrentKey();
+        if (mode === 'readonly' && window.__caExpandedKey !== key) {
+            window.__caExpandedKey = key;
+            const wrap = document.getElementById('cashAddedWrap'), tg = document.getElementById('cashAddedToggle');
+            if (wrap && wrap.style.display === 'none') { wrap.style.display = ''; if (tg) tg.textContent = '▾'; }
+        }
+    }
+    function caEnsureExtraBox(inp, show) {
+        let ex = inp.parentNode.querySelector('.c-extra');
+        if (!ex && show) {
+            ex = document.createElement('input');
+            ex.type = 'number'; ex.min = '0'; ex.className = 'c-extra'; ex.placeholder = '+ add';
+            ex.title = 'Extra quantity to add on top of what is already added today';
+            ex.oninput = () => {
+                const extra = Math.max(0, parseInt(ex.value, 10) || 0);
+                const committed = parseInt(inp.getAttribute('data-committed-qty'), 10) || 0;
+                inp.value = (committed + extra) || '';
+                if (typeof recalcRegister === 'function') recalcRegister();
+            };
+            ex.onkeydown = e => { if (e.key === 'Enter') { const b = inp.closest('tr').querySelector('.c-confirm-btn'); if (b && !b.disabled) b.click(); } };
+            inp.parentNode.appendChild(ex);
+        }
+        if (ex && (!show || (parseInt(inp.value, 10) || 0) === (parseInt(inp.getAttribute('data-committed-qty'), 10) || 0))) ex.value = '';
+    }
+    function enterCashAddedAddMode() {
+        caAddModeKey = caCurrentKey();
+        syncCashAddedFromLocker();
+        const first = document.querySelector('#cashAddedBody .c-extra'); if (first) first.focus();
+        if (typeof showAppToast === 'function') showAppToast('Type the extra quantity in the + boxes, then press ✓ for each row.');
+    }
+
     function updateCashAddedLockerStockRow() {
         let branchSel = document.getElementById('branchLocation');
         let branchName = branchSel ? branchSel.value : '';
@@ -13832,6 +13945,7 @@
             let denomCfg = LOCKER_DENOM_CONFIG.find(d => String(d.val) === String(val));
             cell.textContent = denomCfg ? (stock[denomCfg.key] || 0) : 0;
         });
+        try { syncCashAddedFromLocker(); } catch (e) { console.error(e); }
     }
 
     function openCashLocker() {
@@ -14155,7 +14269,8 @@
             cBtn.classList.toggle('done', !pending && committed > 0);
         }
         if (rBtn) {
-            let canRevert = pending || committed > 0;
+            let addOnly = document.getElementById('cashAddedBody') && document.getElementById('cashAddedBody').classList.contains('ca-add');
+            let canRevert = pending || (!addOnly && committed > 0);
             rBtn.disabled = !canRevert;
             rBtn.classList.toggle('active', canRevert);
         }
@@ -14168,7 +14283,7 @@
         if (!inputEl || !cashAddedRowIsPending(inputEl)) return;
         let committed = parseInt(inputEl.getAttribute('data-committed-qty'), 10) || 0;
         let typed = parseInt(inputEl.value, 10) || 0;
-        let doIt = () => { handleCashAddedDirectEntry(inputEl); updateCashAddedConfirmState(inputEl); };
+        let doIt = () => { handleCashAddedDirectEntry(inputEl); updateCashAddedConfirmState(inputEl); const ex = inputEl.parentNode.querySelector('.c-extra'); if (ex) ex.value = ''; };
         if (typed < committed && cashAddedIsFinalized()) {
             requireRevertOtp(`reduce ₹${inputEl.getAttribute('data-val')} from ${committed} to ${typed} (return ${committed - typed} to Locker)`, doIt, () => {
                 inputEl.value = committed || '';
@@ -14191,6 +14306,7 @@
         let committed = parseInt(inputEl.getAttribute('data-committed-qty'), 10) || 0;
         if (cashAddedRowIsPending(inputEl)) {
             inputEl.value = committed || '';
+            const ex0 = inputEl.parentNode.querySelector('.c-extra'); if (ex0) ex0.value = '';
             if (typeof recalcRegister === 'function') recalcRegister();
             updateCashAddedConfirmState(inputEl);
             return;
