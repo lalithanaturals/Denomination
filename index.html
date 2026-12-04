@@ -890,6 +890,121 @@
     </style>
 </head>
 <body>
+<!-- Cash Locker opening animation (played each time the Cash Locker button opens the locker; tap to skip) -->
+<template id="lkSplashTpl">
+  <div id="lkSplash" onclick="lkEndSplash()">
+    <div class="lk-stage">
+      <div class="lk-sparkle s1"></div><div class="lk-sparkle s2"></div><div class="lk-sparkle s3"></div>
+      <div class="lk-body">
+        <div class="lk-inside">
+          <svg viewBox="0 0 160 170" class="lk-cash" aria-hidden="true">
+            <defs>
+              <linearGradient id="lkNoteA" x1="0" x2="1"><stop offset="0" stop-color="#7c5cbf"/><stop offset="1" stop-color="#a78bfa"/></linearGradient>
+              <linearGradient id="lkNoteB" x1="0" x2="1"><stop offset="0" stop-color="#be6a3a"/><stop offset="1" stop-color="#f4a261"/></linearGradient>
+              <linearGradient id="lkNoteC" x1="0" x2="1"><stop offset="0" stop-color="#2f855a"/><stop offset="1" stop-color="#68d391"/></linearGradient>
+              <radialGradient id="lkCoin" cx=".35" cy=".35" r=".8"><stop offset="0" stop-color="#fff3b0"/><stop offset=".55" stop-color="#f6c344"/><stop offset="1" stop-color="#b7791f"/></radialGradient>
+            </defs>
+            <!-- shelves -->
+            <rect x="6" y="80" width="148" height="4" rx="2" fill="#0b3b2e"/>
+            <rect x="6" y="150" width="148" height="4" rx="2" fill="#0b3b2e"/>
+            <!-- top shelf: note bundles -->
+            <g class="lk-notes">
+              <g transform="translate(12 40)"><rect width="62" height="14" rx="2" fill="url(#lkNoteA)"/><rect y="16" width="62" height="14" rx="2" fill="url(#lkNoteA)"/><rect y="32" width="62" height="8" rx="2" fill="url(#lkNoteA)"/><rect x="26" y="-1" width="9" height="42" fill="#fde68a" opacity=".9"/><text x="31" y="11" font-size="8" text-anchor="middle" fill="#3b2a6b" font-weight="700">500</text></g>
+              <g transform="translate(84 46)"><rect width="62" height="14" rx="2" fill="url(#lkNoteB)"/><rect y="16" width="62" height="14" rx="2" fill="url(#lkNoteB)"/><rect x="26" y="-1" width="9" height="32" fill="#fde68a" opacity=".9"/><text x="31" y="11" font-size="8" text-anchor="middle" fill="#5a2a12" font-weight="700">200</text></g>
+              <g transform="translate(84 26)"><rect width="62" height="16" rx="2" fill="url(#lkNoteC)"/><rect x="26" y="-1" width="9" height="18" fill="#fde68a" opacity=".9"/><text x="31" y="12" font-size="8" text-anchor="middle" fill="#123d27" font-weight="700">100</text></g>
+            </g>
+            <!-- bottom shelf: coin stacks -->
+            <g class="lk-coins">
+              <g transform="translate(22 108)"><ellipse cy="38" rx="16" ry="5" fill="#b7791f"/><rect x="-16" y="6" width="32" height="32" fill="#e0a82e"/><ellipse cy="30" rx="16" ry="5" fill="url(#lkCoin)"/><ellipse cy="22" rx="16" ry="5" fill="url(#lkCoin)"/><ellipse cy="14" rx="16" ry="5" fill="url(#lkCoin)"/><ellipse cy="6" rx="16" ry="5" fill="url(#lkCoin)"/></g>
+              <g transform="translate(60 118)"><rect x="-14" y="6" width="28" height="22" fill="#c9ced6"/><ellipse cy="28" rx="14" ry="4.5" fill="#8a919c"/><ellipse cy="20" rx="14" ry="4.5" fill="#e5e7eb"/><ellipse cy="13" rx="14" ry="4.5" fill="#f3f4f6"/><ellipse cy="6" rx="14" ry="4.5" fill="#ffffff" stroke="#c9ced6"/></g>
+              <g transform="translate(98 112)"><rect x="-16" y="6" width="32" height="28" fill="#e0a82e"/><ellipse cy="34" rx="16" ry="5" fill="#b7791f"/><ellipse cy="26" rx="16" ry="5" fill="url(#lkCoin)"/><ellipse cy="18" rx="16" ry="5" fill="url(#lkCoin)"/><ellipse cy="10" rx="16" ry="5" fill="url(#lkCoin)"/></g>
+              <g transform="translate(134 124)"><rect x="-13" y="5" width="26" height="18" fill="#c9ced6"/><ellipse cy="23" rx="13" ry="4" fill="#8a919c"/><ellipse cy="14" rx="13" ry="4" fill="#e5e7eb"/><ellipse cy="5" rx="13" ry="4" fill="#ffffff" stroke="#c9ced6"/></g>
+            </g>
+          </svg>
+          <div class="lk-glow"></div>
+          <div class="lk-pop c1">₹</div><div class="lk-pop c2">₹</div><div class="lk-pop c3">₹</div>
+        </div>
+        <div class="lk-door">
+          <div class="lk-door-face">
+            <div class="lk-dial"><span></span><span></span><span></span><span></span><i></i></div>
+            <div class="lk-handle"></div>
+            <div class="lk-bolts"><b></b><b></b><b></b></div>
+          </div>
+        </div>
+      </div>
+      <div class="lk-feet"><b></b><b></b></div>
+    </div>
+    <div class="lk-tx">CASH LOCKER</div>
+    <div class="lk-sb">Opening…</div>
+    <div class="lk-skip">Tap to skip</div>
+  </div>
+</template>
+<style>
+  #lkSplash { position: fixed; inset: 0; z-index: 2147483001; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(700px 480px at 50% 35%, #065f46 0%, #022c22 70%); color: #d1fae5; font-family: 'Inter', system-ui, sans-serif; cursor: pointer; transition: opacity .4s ease, transform .4s ease; overflow: hidden; }
+  #lkSplash.out { opacity: 0; transform: scale(1.06); pointer-events: none; }
+  #lkSplash .lk-tx { margin-top: 18px; font-weight: 800; letter-spacing: .14em; font-size: 17px; opacity: 0; animation: lkUp .45s 1.75s ease-out forwards; }
+  #lkSplash .lk-sb { margin-top: 4px; font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: #6ee7b7; opacity: 0; animation: lkUp .45s 1.85s ease-out forwards; }
+  #lkSplash .lk-skip { position: absolute; bottom: 22px; font-size: 11px; color: rgba(209,250,229,.55); letter-spacing: .08em; }
+  @keyframes lkUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    .lk-stage { position: relative; width: 190px; margin-left: 40px; animation: lkIn .55s cubic-bezier(.2,.9,.25,1) both; }
+    .lk-body { position: relative; width: 190px; height: 200px; border-radius: 18px; background: linear-gradient(145deg, #1f6f57, #0f3d31); box-shadow: inset 0 2px 0 rgba(255,255,255,.18), inset 0 -6px 14px rgba(0,0,0,.35), 0 26px 50px -18px rgba(0,0,0,.7); perspective: 700px; }
+    .lk-inside { position: absolute; inset: 12px; border-radius: 10px; background: linear-gradient(180deg, #072a21, #0b3b2e); box-shadow: inset 0 6px 16px rgba(0,0,0,.55); overflow: hidden; }
+    .lk-cash { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .lk-glow { position: absolute; inset: 0; background: radial-gradient(60% 50% at 50% 55%, rgba(253,230,138,.55), transparent 70%); opacity: 0; animation: lkGlow 1s 1.55s ease-out forwards; }
+    .lk-notes { animation: lkShine 1s 1.6s ease-out both; }
+    .lk-door { position: absolute; inset: 8px; transform-origin: left center; transform-style: preserve-3d; animation: lkDoor .8s 1.05s cubic-bezier(.45,.05,.3,1) forwards; z-index: 2; }
+    .lk-door-face { position: absolute; inset: 0; border-radius: 12px; background: linear-gradient(135deg, #2c8a6c, #13503f 70%); box-shadow: inset 0 2px 0 rgba(255,255,255,.25), inset 0 0 0 3px rgba(0,0,0,.15), 4px 0 12px rgba(0,0,0,.35); }
+    .lk-door::after { content: ""; position: absolute; inset: 0; border-radius: 12px; background: linear-gradient(135deg, #0f3d31, #082a21); transform: rotateY(180deg) translateZ(1px); backface-visibility: hidden; box-shadow: inset 0 0 0 3px rgba(255,255,255,.06); }
+    .lk-door-face { backface-visibility: hidden; }
+    .lk-dial { position: absolute; left: 50%; top: 50%; width: 66px; height: 66px; margin: -33px 0 0 -33px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #f8fafc, #cbd5e1 55%, #64748b); box-shadow: 0 4px 10px rgba(0,0,0,.4), inset 0 0 0 5px rgba(15,23,42,.15); animation: lkSpin .6s .5s cubic-bezier(.5,.1,.3,1) both; }
+    .lk-dial span { position: absolute; left: 50%; top: 50%; width: 4px; height: 52px; margin: -26px 0 0 -2px; background: #334155; border-radius: 3px; }
+    .lk-dial span:nth-child(2) { transform: rotate(45deg); } .lk-dial span:nth-child(3) { transform: rotate(90deg); } .lk-dial span:nth-child(4) { transform: rotate(135deg); }
+    .lk-dial i { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fde68a, #d97706); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+    .lk-handle { position: absolute; right: 14px; top: 50%; width: 10px; height: 46px; margin-top: -23px; border-radius: 6px; background: linear-gradient(90deg, #e2e8f0, #94a3b8); box-shadow: 0 2px 5px rgba(0,0,0,.4); }
+    .lk-bolts { position: absolute; left: 10px; top: 18px; bottom: 18px; display: flex; flex-direction: column; justify-content: space-between; }
+    .lk-bolts b { width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #f1f5f9, #64748b); }
+    .lk-feet { display: flex; justify-content: space-between; padding: 0 22px; } .lk-feet b { width: 26px; height: 8px; border-radius: 0 0 6px 6px; background: #0b2e24; }
+    .lk-pop { position: absolute; left: 50%; bottom: 30px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3b0, #f6c344 55%, #b7791f); color: #7c4a03; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.4); opacity: 0; z-index: 3; }
+    .lk-pop.c1 { animation: lkPop1 .9s 1.7s cubic-bezier(.2,.8,.3,1) forwards; }
+    .lk-pop.c2 { animation: lkPop2 .9s 1.82s cubic-bezier(.2,.8,.3,1) forwards; }
+    .lk-pop.c3 { animation: lkPop3 .9s 1.95s cubic-bezier(.2,.8,.3,1) forwards; }
+    .lk-sparkle { position: absolute; width: 10px; height: 10px; background: #fde68a; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); opacity: 0; z-index: 4; }
+    .lk-sparkle.s1 { left: 150px; top: 30px; animation: lkTwinkle .8s 1.9s ease-out forwards; }
+    .lk-sparkle.s2 { left: 20px; top: 70px; width: 14px; height: 14px; animation: lkTwinkle .8s 2.05s ease-out forwards; }
+    .lk-sparkle.s3 { left: 120px; top: -12px; animation: lkTwinkle .8s 2.2s ease-out forwards; }
+    @keyframes lkIn { from { opacity: 0; transform: translateY(18px) scale(.85); } to { opacity: 1; transform: none; } }
+    @keyframes lkSpin { from { transform: rotate(0); } to { transform: rotate(300deg); } }
+    @keyframes lkDoor { 0% { transform: rotateY(0); } 15% { transform: rotateY(6deg); } 100% { transform: rotateY(-118deg); } }
+    @keyframes lkGlow { 0% { opacity: 0; } 50% { opacity: 1; } 100% { opacity: .55; } }
+    @keyframes lkShine { from { filter: brightness(.6); } to { filter: brightness(1.12); } }
+    @keyframes lkPop1 { 0% { opacity: 0; transform: translate(0,0) scale(.5); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(-58px,-120px) scale(1.1) rotate(-30deg); } }
+    @keyframes lkPop2 { 0% { opacity: 0; transform: translate(0,0) scale(.5); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(10px,-140px) scale(1.15); } }
+    @keyframes lkPop3 { 0% { opacity: 0; transform: translate(0,0) scale(.5); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(64px,-112px) scale(1.05) rotate(30deg); } }
+    @keyframes lkTwinkle { 0% { opacity: 0; transform: scale(.3) rotate(0); } 50% { opacity: 1; transform: scale(1.2) rotate(45deg); } 100% { opacity: 0; transform: scale(.6) rotate(90deg); } }
+
+  @media (prefers-reduced-motion: reduce) { #lkSplash { display: none !important; } }
+  @media print { #lkSplash { display: none !important; } }
+</style>
+<script>
+  // Plays the locker-opening animation on top of the screen, then fades away.
+  window.lkPlaySplash = function () {
+    try {
+      if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      var old = document.getElementById('lkSplash'); if (old) old.remove();
+      var tpl = document.getElementById('lkSplashTpl');
+      if (!tpl) return;
+      document.body.appendChild(tpl.content.cloneNode(true));
+      clearTimeout(window.__lkSplashTimer);
+      window.__lkSplashTimer = setTimeout(window.lkEndSplash, 2700);
+    } catch (e) {}
+  };
+  window.lkEndSplash = function () {
+    var sp = document.getElementById('lkSplash');
+    if (!sp || sp.classList.contains('out')) return;
+    sp.classList.add('out');
+    setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 420);
+  };
+</script>
 <!-- Opening animation: a pen records denominations in the register (tap to skip) -->
 <div id="dsrSplash" onclick="dsrEndSplash()">
   <div class="dsr-book">
@@ -2641,7 +2756,7 @@
     // Bump this one line for every build/phase; every on-screen display of the
     // version (Settings modal, header label, tab title) reads from it instead
     // of being hardcoded separately. 1.0.0 = everything built through "Phase 1".
-    var APP_VERSION = '1.3.14';
+    var APP_VERSION = '1.3.15';
 
     // ===================== SHARED DATE/TIME DISPLAY FORMATTERS =====================
     // Every date/time shown to the user anywhere in the app (on-screen, print,
@@ -13669,7 +13784,7 @@
     // instead of two separate buttons in two separate places.
     function toggleCashLocker() {
         if (document.body.classList.contains('locker-open')) closeCashLocker();
-        else openCashLocker();
+        else { if (typeof lkPlaySplash === 'function') lkPlaySplash(); openCashLocker(); }
     }
 
     function updateLockerToggleBtn() {
