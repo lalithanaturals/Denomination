@@ -2854,7 +2854,7 @@
     // Bump this one line for every build/phase; every on-screen display of the
     // version (Settings modal, header label, tab title) reads from it instead
     // of being hardcoded separately. 1.0.0 = everything built through "Phase 1".
-    var APP_VERSION = '1.3.17';
+    var APP_VERSION = '1.3.18';
 
     // ===================== SHARED DATE/TIME DISPLAY FORMATTERS =====================
     // Every date/time shown to the user anywhere in the app (on-screen, print,
@@ -7478,7 +7478,11 @@
             let pendingRows = getUnconfirmedCashAddedRows();
             if (pendingRows.length) {
                 appVibrateError();
-                alert('Please confirm these Cash Added rows before saving (press the ✓ button next to each):\n\n' + pendingRows.join(', '));
+                try { syncCashAddedFromLocker(); } catch (e) {}
+                const caWrap = document.getElementById('cashAddedWrap'), caTg = document.getElementById('cashAddedToggle');
+                if (caWrap && caWrap.style.display === 'none') { caWrap.style.display = ''; if (caTg) caTg.textContent = '▾'; }
+                alert('These Cash Added rows were typed but not taken from the locker yet:\n\n' + pendingRows.join(', ') +
+                    '\n\nIn the Cash Added section press ✓ next to each row to take it from the locker, or ↺ to cancel it. Then save again.');
                 return;
             }
         }
@@ -13862,18 +13866,21 @@
             const key = caCurrentKey(), [branch, date] = key.split('|');
             if (caAddModeKey && caAddModeKey !== key) caAddModeKey = null;
             const net = lockerCashAddedNetFor(branch, date);
-            let changed = false, total = 0;
+            let changed = false, total = 0, anyDirty = false;
             body.querySelectorAll('.c-count').forEach(inp => {
                 const k = inp.getAttribute('data-key'), q = net[k] || 0, val = parseFloat(inp.getAttribute('data-val')) || 0;
                 total += q * val;
                 const committed = parseInt(inp.getAttribute('data-committed-qty'), 10) || 0;
                 const typed = parseInt(inp.value, 10) || 0;
                 const dirty = typed !== committed;
+                if (dirty) anyDirty = true;
                 if (!dirty && document.activeElement !== inp && committed !== q) {
                     inp.setAttribute('data-committed-qty', String(q)); inp.value = q ? String(q) : ''; changed = true;
                 }
             });
             const hasPrior = total > 0;
+            // typed-but-not-✓ rows (e.g. restored from a draft) must stay confirmable
+            if (hasPrior && anyDirty) caAddModeKey = key;
             const mode = !hasPrior ? 'normal' : (caAddModeKey === key ? 'add' : 'readonly');
             caApplyMode(mode, total);
             if (changed && typeof recalcRegister === 'function') recalcRegister();
@@ -13886,14 +13893,17 @@
         if (!body || !bar) return;
         body.classList.toggle('ca-readonly', mode === 'readonly');
         body.classList.toggle('ca-add', mode === 'add');
-        body.querySelectorAll('.c-count').forEach(inp => { inp.readOnly = mode !== 'normal'; inp.tabIndex = mode === 'normal' ? 0 : -1; caEnsureExtraBox(inp, mode === 'add'); });
+        body.querySelectorAll('.c-count').forEach(inp => { inp.readOnly = mode !== 'normal'; inp.tabIndex = mode === 'normal' ? 0 : -1; caEnsureExtraBox(inp, mode === 'add'); if (typeof updateCashAddedConfirmState === 'function') updateCashAddedConfirmState(inp); });
         bar.style.display = mode === 'normal' ? 'none' : 'flex';
         bar.classList.toggle('add', mode === 'add');
         const amt = '₹' + Math.round(total).toLocaleString('en-IN');
         if (txt) txt.textContent = mode === 'add' ? '＋ Adding more — type extra qty in the + boxes, then ✓' : '✅ Cash already added today: ' + amt + ' (all devices)';
         if (addBtn) addBtn.style.display = mode === 'readonly' ? '' : 'none';
         if (clr) clr.style.display = mode === 'normal' ? '' : 'none';
-        if (fin) fin.style.display = mode === 'readonly' ? 'none' : '';
+        const needFinal = typeof cashAddedNeedsFinalConfirm === 'function' && cashAddedNeedsFinalConfirm();
+        if (fin) fin.style.display = (mode === 'readonly' && !needFinal) ? 'none' : '';
+        if (txt && mode === 'readonly' && needFinal) txt.textContent += ' — not emailed yet, press Final Confirm & Email';
+        if (typeof updateCashAddedFinalState === 'function') { try { updateCashAddedFinalState(); } catch (e) {} }
         // open the section once per store/day when cash is already added
         const key = caCurrentKey();
         if (mode === 'readonly' && window.__caExpandedKey !== key) {
@@ -13917,7 +13927,11 @@
             ex.onkeydown = e => { if (e.key === 'Enter') { const b = inp.closest('tr').querySelector('.c-confirm-btn'); if (b && !b.disabled) b.click(); } };
             inp.parentNode.appendChild(ex);
         }
-        if (ex && (!show || (parseInt(inp.value, 10) || 0) === (parseInt(inp.getAttribute('data-committed-qty'), 10) || 0))) ex.value = '';
+        if (ex) {
+            const typedQ = parseInt(inp.value, 10) || 0, comQ = parseInt(inp.getAttribute('data-committed-qty'), 10) || 0;
+            if (!show || typedQ === comQ) ex.value = '';
+            else if (typedQ > comQ && document.activeElement !== ex) ex.value = String(typedQ - comQ);
+        }
     }
     function enterCashAddedAddMode() {
         caAddModeKey = caCurrentKey();
