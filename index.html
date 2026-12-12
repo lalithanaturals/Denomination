@@ -1450,7 +1450,7 @@
             </div>
             <div id="balanceCheckIndicator" style="font-size:10.5px; padding:4px 12px 8px; color:var(--muted); flex-shrink:0;"></div>
             <div id="soiledDeductRow" style="display:none; background:#fffbeb; padding:5px 10px; font-weight:700; font-size:11.5px; justify-content:space-between; border-top:1px solid #fcd34d; color:#b45309; flex-shrink:0;">
-                <span title="Counted in the tray above; taken out after the final entry. ₹200-and-below soiled notes are left out of the Closing Balance.">Soiled Notes (in tray, removed after entry):</span><span id="lblSoiledDeduct" style="font-family:'JetBrains Mono';">₹0</span>
+                <span title="Soiled notes are kept aside, not counted in the tray above. Their value is added to the Grand Total.">Soiled Notes (kept aside, + added):</span><span id="lblSoiledDeduct" style="font-family:'JetBrains Mono';">₹0</span>
             </div>
             <div style="background:var(--header-bg); padding:8px 10px; font-weight:700; font-size:12px; display:flex; justify-content:space-between; border-top:1px solid var(--border); flex-shrink:0;">
                 <span>Grand Total:</span><span id="lblTotalDenom" style="color:var(--accent); font-family:'JetBrains Mono';">₹0</span>
@@ -2751,7 +2751,7 @@
                 <!-- Closing Balance row — shown here, inside the Tray
                      Balance column, matching the reference design. -->
                 <div class="a4-closing-row"><span>Closing Bal (₹200-₹1)</span><span class="val" id="a4ClosingBalDisplay">₹0</span></div>
-                <div class="a4-closing-row" id="a4SoiledTrayRow" style="display:none; color:#b45309;"><span>Soiled Notes (incl. above)</span><span class="val" id="a4SoiledTray">₹0</span></div>
+                <div class="a4-closing-row" id="a4SoiledTrayRow" style="display:none; color:#b45309;"><span>Soiled Notes (kept aside, +)</span><span class="val" id="a4SoiledTray">₹0</span></div>
                 <div class="sheet-section-total"><span>Grand Total:</span><span id="a4LblTotalDenom">₹0</span></div>
             </div>
         </div>
@@ -2781,7 +2781,7 @@
         <div class="a4-col">
             <div class="sheet-section a4-summary-card">
                 <div class="a4-summary-title">Total Summary</div>
-                <div class="summary-row" id="a4SoiledSumRow" style="display:none; color:#b45309;"><span>Soiled Notes (incl.) :</span><span id="a4SoiledSum">₹0</span></div>
+                <div class="summary-row" id="a4SoiledSumRow" style="display:none; color:#b45309;"><span>Soiled Notes (kept aside, +) :</span><span id="a4SoiledSum">₹0</span></div>
                 <div class="summary-row"><span>Grand Total:</span><span id="a4SumGrand">₹0</span></div>
                 <div class="summary-row"><span>Expn Total (+) :</span><span id="a4SumExp">₹0</span></div>
                 <div class="summary-row"><span>Owner Bills (+) :</span><span id="a4SumOwner">₹0</span></div>
@@ -2855,7 +2855,7 @@
     // Bump this one line for every build/phase; every on-screen display of the
     // version (Settings modal, header label, tab title) reads from it instead
     // of being hardcoded separately. 1.0.0 = everything built through "Phase 1".
-    var APP_VERSION = '1.3.19';
+    var APP_VERSION = '1.3.20';
 
     // ===================== SHARED DATE/TIME DISPLAY FORMATTERS =====================
     // Every date/time shown to the user anywhere in the app (on-screen, print,
@@ -7308,11 +7308,8 @@
             i.closest('tr').querySelector('.d-sub').innerText = sub;
         });
 
-        // Soiled notes stay in the tray for the count and are taken out after
-        // the final entry, so the ₹200-and-below ones are not part of the
-        // float carried into tomorrow's opening balance.
-        let soiledSmall = (typeof regSoiledSmallTotal === 'function') ? regSoiledSmallTotal() : 0;
-        calculatedClosing = Math.max(0, calculatedClosing - soiledSmall);
+        // Soiled notes are kept aside (NOT counted in the tray), so the tray
+        // count — and the Closing Balance from it — already excludes them.
         let closingInputEl = document.getElementById('closingBalInput');
         if (closingInputEl.dataset.manual !== 'true') {
             closingInputEl.value = calculatedClosing;
@@ -7344,9 +7341,10 @@
             extraChangeGiven: extraChangeGiven,
             changeLeftByCustomer: changeLeftByCustomer
         });
-        // Soiled notes are counted in the tray (removed only after the final
-        // entry), so the Grand Total already includes them — shown for info.
+        // Soiled notes are kept aside (not in the tray count) but are still
+        // cash received, so they are added to the Grand Total (and the Tally).
         let soiledDeduct = (typeof regSoiledActiveTotal === 'function') ? regSoiledActiveTotal() : 0;
+        grandTotal += soiledDeduct;
         let soiledRowEl = document.getElementById('soiledDeductRow');
         if (soiledRowEl) {
             soiledRowEl.style.display = soiledDeduct ? 'flex' : 'none';
