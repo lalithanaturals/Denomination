@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <script>try { if (localStorage.getItem('ln_cash_theme') !== 'classic') document.documentElement.classList.add('lk-glass'); } catch (e) {}</script>
+    <script>try { var t0 = localStorage.getItem('ln_cash_theme') || 'glass'; if (t0 === 'glass') document.documentElement.classList.add('lk-glass'); else if (t0 === 'neopop-dark' || t0 === 'neopop-light') { document.documentElement.classList.add('lk-neopop'); document.documentElement.setAttribute('data-lkpop', t0.slice(7)); } } catch (e) {}</script>
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <title id="pageTitleTag">Lalitha Naturals - Business Intelligence & Cloud Audit Register</title>
     <meta name="theme-color" content="#15803d">
@@ -54,7 +54,7 @@
     /* ===== Cash Locker: Liquid Glass (default; same choice as ChangeDeno on this device) ===== */
     /* ================= Liquid Glass theme (Theme menu in the header) ================= */
     html.lk-glass body.locker-open { background: radial-gradient(1100px 650px at 8% -10%, #c7d2fe 0%, transparent 60%), radial-gradient(900px 600px at 105% 8%, #a7f3d0 0%, transparent 55%), radial-gradient(900px 700px at 50% 115%, #fbcfe8 0%, transparent 60%), linear-gradient(160deg, #eef2ff 0%, #ecfeff 50%, #fdf4ff 100%) fixed !important; }
-    html.lk-glass body.locker-open #lockerAppRoot header { background: linear-gradient(135deg, rgba(6,78,59,.78), rgba(2,44,34,.62)) !important; -webkit-backdrop-filter: blur(20px) saturate(170%); backdrop-filter: blur(20px) saturate(170%); border-bottom: 1px solid rgba(255,255,255,.18); box-shadow: 0 8px 30px -12px rgba(2,44,34,.45) !important; }
+    html.lk-glass body.locker-open #lockerAppRoot header.bg-emerald-950 { background: linear-gradient(135deg, rgba(6,78,59,.78), rgba(2,44,34,.62)) !important; -webkit-backdrop-filter: blur(20px) saturate(170%); backdrop-filter: blur(20px) saturate(170%); border-bottom: 1px solid rgba(255,255,255,.18); box-shadow: 0 8px 30px -12px rgba(2,44,34,.45) !important; }
     html.lk-glass body.locker-open #lockerAppRoot .bg-white.rounded-xl, html.lk-glass body.locker-open #lockerAppRoot .bg-white.rounded-2xl, html.lk-glass body.locker-open #lockerAppRoot .lg-card {
       background: linear-gradient(135deg, rgba(255,255,255,.74), rgba(255,255,255,.44)) !important;
       -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
@@ -105,6 +105,131 @@
     #lockerAppRoot .lk-hdr-logo { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 4px 10px -4px rgba(0,0,0,.4); transition: transform .25s ease; }
     #lockerAppRoot .lk-hdr-logo:hover { transform: scale(1.06) rotate(-3deg); }
     #lkThemeBtn .on { color: #6ee7b7; }
+    /* ================= CRED NeoPOP theme for the Cash Locker (shared with ChangeDeno) — light + dark (Theme menu) ================= */
+    html.lk-neopop { --pe: 4px; }
+    html[data-lkpop=dark] { color-scheme: dark; --P0:#0d0d0d; --P1:#121212; --P2:#1a1a1a; --Pfg:#ffffff; --Pmu:#8a8a8a; --Pln:#3d3d3d; --Pbd:rgba(255,255,255,.12); --Pbtn:#ffffff; --Pbtt:#0d0d0d; --Pbte:#8a8a8a; --Pat:#e5fe40; --edge:#3d3d3d;
+      --cG:#06c270; --cR:#ff6a55; --cA:#ff8744; --cB:#8fa8ff; --cP:#b39bff; }
+    html[data-lkpop=light] { color-scheme: light; --P0:#ffffff; --P1:#ffffff; --P2:#efefef; --Pfg:#0d0d0d; --Pmu:#5c5c5c; --Pln:#d2d2d2; --Pbd:#0d0d0d; --Pbtn:#0d0d0d; --Pbtt:#ffffff; --Pbte:#3d3d3d; --Pat:#4a25b3; --edge:#0d0d0d;
+      --cG:#037a46; --cR:#d63a25; --cA:#c2410c; --cB:#3b4fd8; --cP:#6a35ff; }
+    html.lk-neopop body.locker-open { background: var(--P0) !important; color: var(--Pfg); font-family: Urbanist, Inter, system-ui, sans-serif; letter-spacing: 0; }
+    html.lk-neopop body.locker-open #lockerAppRoot *:not(.rounded-full):not(.fa-solid):not(i) { border-radius: 0 !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot .rounded-full { border-radius: 9999px !important; }
+    /* header */
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 { background: var(--P0) !important; color: var(--Pfg) !important; border-bottom: 1px solid var(--Pln) !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+    html[data-lkpop=light] body.locker-open #lockerAppRoot header.bg-emerald-950 { border-bottom-color: #0d0d0d !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 .text-white, html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 h1 { color: var(--Pfg) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 .text-emerald-300, html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 .text-emerald-400, html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 .text-emerald-200 { color: var(--Pmu) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 button:not(#themeMenu button), html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 select, html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 input { background: var(--P0) !important; color: var(--Pfg) !important; border: 1px solid var(--Pfg) !important; box-shadow: 1px 1px 0 var(--Pfg), 2px 2px 0 var(--Pfg), 3px 3px 0 var(--Pfg) !important; text-transform: uppercase; letter-spacing: .08em; font-weight: 800; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 button:active { transform: translate(3px,3px) !important; box-shadow: none !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 #cloudSyncStatus { color: var(--Pmu) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot .hdr-logo { border-radius: 0 !important; box-shadow: 3px 3px 0 var(--Pat); }
+    /* surfaces */
+    html.lk-neopop body.locker-open #lockerAppRoot .bg-white, html.lk-neopop body.locker-open #lockerAppRoot .lg-card { background: var(--P1) !important; color: var(--Pfg); border: 1px solid var(--Pbd) !important;
+      box-shadow: 1px 1px 0 var(--edge), 2px 2px 0 var(--edge), 3px 3px 0 var(--edge), 4px 4px 0 var(--edge) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot button.bg-white, html.lk-neopop body.locker-open #lockerAppRoot .bg-white .bg-white, html.lk-neopop body.locker-open #lockerAppRoot tr.bg-white, html.lk-neopop body.locker-open #lockerAppRoot td.bg-white { box-shadow: none !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot .bg-slate-50, html.lk-neopop body.locker-open #lockerAppRoot .bg-slate-100:not(body), html.lk-neopop body.locker-open #lockerAppRoot .bg-slate-200, html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-emerald-50"], html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-emerald-100"], html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-blue-50"], html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-blue-100"],
+    html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-amber-50"], html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-amber-100"], html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-rose-50"], html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-red-50"], html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-red-100"], html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-purple-50"], html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-purple-100"], html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-teal-50"], html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-orange-50"] {
+      background-color: var(--P2) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot [class*="border-slate-"], html.lk-neopop body.locker-open #lockerAppRoot [class*="border-emerald-"], html.lk-neopop body.locker-open #lockerAppRoot [class*="border-blue-"], html.lk-neopop body.locker-open #lockerAppRoot [class*="border-amber-"], html.lk-neopop body.locker-open #lockerAppRoot [class*="border-purple-"], html.lk-neopop body.locker-open #lockerAppRoot [class*="border-rose-"], html.lk-neopop body.locker-open #lockerAppRoot .border-b, html.lk-neopop body.locker-open #lockerAppRoot .border-t, html.lk-neopop body.locker-open #lockerAppRoot .border-r, html.lk-neopop body.locker-open #lockerAppRoot .border, html.lk-neopop body.locker-open #lockerAppRoot td, html.lk-neopop body.locker-open #lockerAppRoot th, html.lk-neopop body.locker-open #lockerAppRoot hr { border-color: var(--Pln) !important; }
+    html[data-lkpop=light] body.locker-open #lockerAppRoot .bg-white, html[data-lkpop=light] body.locker-open #lockerAppRoot .lg-card { border-color: #0d0d0d !important; }
+    /* coloured stripes stay coloured */
+    html.lk-neopop body.locker-open #lockerAppRoot .border-l-4.border-emerald-500, html.lk-neopop body.locker-open #lockerAppRoot .border-l-4[class*="border-emerald"] { border-left-color: #06c270 !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot .border-l-4[class*="border-red"], html.lk-neopop body.locker-open #lockerAppRoot .border-l-4[class*="border-rose"] { border-left-color: #ee4d37 !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot .border-l-4[class*="border-amber"] { border-left-color: #ff8744 !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot .border-l-4[class*="border-blue"] { border-left-color: #6a35ff !important; }
+    /* dark strips (store headers etc.) */
+    html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-emerald-950"], html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-blue-950"], html.lk-neopop body.locker-open #lockerAppRoot .bg-slate-900, html.lk-neopop body.locker-open #lockerAppRoot .bg-slate-800, html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-emerald-900"] { background: #0d0d0d !important; color: #fff !important; border-color: #3d3d3d !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-emerald-950"] { box-shadow: inset 0 -4px 0 #06c270 !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-blue-950"] { box-shadow: inset 0 -4px 0 #6a35ff !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-emerald-950"] *, html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-blue-950"] * { color: #fff; }
+    html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-emerald-950"] [class*="text-emerald-"], html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-blue-950"] [class*="text-blue-"] { color: #8a8a8a !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot .fixed.inset-0[class*="bg-slate-900"], html.lk-neopop body.locker-open #lockerAppRoot .fixed.inset-0 { background: color-mix(in srgb, var(--P0) 82%, transparent) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; }
+    /* text */
+    html.lk-neopop body.locker-open #lockerAppRoot .text-slate-900, html.lk-neopop body.locker-open #lockerAppRoot .text-slate-800, html.lk-neopop body.locker-open #lockerAppRoot .text-slate-700, html.lk-neopop body.locker-open #lockerAppRoot h1, html.lk-neopop body.locker-open #lockerAppRoot h2, html.lk-neopop body.locker-open #lockerAppRoot h3 { color: var(--Pfg) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot .text-slate-600, html.lk-neopop body.locker-open #lockerAppRoot .text-slate-500, html.lk-neopop body.locker-open #lockerAppRoot .text-slate-400 { color: var(--Pmu) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot .bg-white [class*="text-emerald-"], html.lk-neopop body.locker-open #lockerAppRoot main [class*="text-emerald-"] { color: var(--cG) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot [class*="text-red-"], html.lk-neopop body.locker-open #lockerAppRoot [class*="text-rose-"] { color: var(--cR) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot [class*="text-amber-"], html.lk-neopop body.locker-open #lockerAppRoot [class*="text-orange-"] { color: var(--cA) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot [class*="text-blue-"], html.lk-neopop body.locker-open #lockerAppRoot [class*="text-teal-"] { color: var(--cB) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot [class*="text-purple-"] { color: var(--cP) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot h2, html.lk-neopop body.locker-open #lockerAppRoot h3, html.lk-neopop body.locker-open #lockerAppRoot .uppercase, html.lk-neopop body.locker-open #lockerAppRoot th { letter-spacing: .1em; }
+    html.lk-neopop body.locker-open #lockerAppRoot th, html.lk-neopop body.locker-open #lockerAppRoot thead th { color: var(--Pmu) !important; text-transform: uppercase; font-weight: 800; background: var(--P1) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot table thead tr { background: var(--P1) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot tbody tr:hover td { background: var(--P2) !important; }
+    /* big amounts: CRED-style serif */
+    html.lk-neopop body.locker-open #lockerAppRoot .text-2xl, html.lk-neopop body.locker-open #lockerAppRoot .text-3xl, html.lk-neopop body.locker-open #lockerAppRoot .text-xl.font-bold, html.lk-neopop body.locker-open #lockerAppRoot .text-2xl.font-mono, html.lk-neopop body.locker-open #lockerAppRoot .text-3xl.font-mono { font-family: 'Bodoni Moda', Georgia, serif !important; font-weight: 700; }
+    /* buttons: 3D plunk */
+    html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-emerald-6"], html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-emerald-7"], html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-emerald-5"], html.lk-neopop body.locker-open #lockerAppRoot a[class*="bg-emerald-6"] { background: #06c270 !important; color: #fff !important; border: 0 !important; box-shadow: 1px 1px 0 #037a46, 2px 2px 0 #037a46, 3px 3px 0 #037a46, 4px 4px 0 #037a46 !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-rose-6"], html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-red-6"], html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-rose-5"], html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-red-5"] { background: #ee4d37 !important; color: #fff !important; border: 0 !important; box-shadow: 1px 1px 0 #802c20, 2px 2px 0 #802c20, 3px 3px 0 #802c20, 4px 4px 0 #802c20 !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-blue-6"], html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-purple-7"], html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-purple-6"], html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-indigo-6"] { background: #6a35ff !important; color: #fff !important; border: 0 !important; box-shadow: 1px 1px 0 #351a80, 2px 2px 0 #351a80, 3px 3px 0 #351a80, 4px 4px 0 #351a80 !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-amber-5"], html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-amber-6"], html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-orange-5"], html.lk-neopop body.locker-open #lockerAppRoot button[class*="bg-orange-6"] { background: #ff8744 !important; color: #0d0d0d !important; border: 0 !important; box-shadow: 1px 1px 0 #8a4520, 2px 2px 0 #8a4520, 3px 3px 0 #8a4520, 4px 4px 0 #8a4520 !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot main button.bg-slate-800, html.lk-neopop body.locker-open #lockerAppRoot main button.bg-slate-900, html.lk-neopop body.locker-open #lockerAppRoot .fixed button.bg-slate-800, html.lk-neopop body.locker-open #lockerAppRoot .fixed button.bg-slate-900 { background: var(--Pbtn) !important; color: var(--Pbtt) !important; border: 0 !important; box-shadow: 1px 1px 0 var(--Pbte), 2px 2px 0 var(--Pbte), 3px 3px 0 var(--Pbte), 4px 4px 0 var(--Pbte) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot button { text-transform: uppercase; letter-spacing: .06em; font-weight: 800 !important; transition: transform .12s ease, box-shadow .12s ease !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot button:not(:disabled):hover { transform: translate(-1px,-1px) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot button:not(:disabled):active { transform: translate(4px,4px) !important; box-shadow: none !important; }
+    /* sidebar */
+    html.lk-neopop body.locker-open #lockerAppRoot aside button, html.lk-neopop body.locker-open #lockerAppRoot nav button { box-shadow: none !important; border: 1px solid transparent !important; text-transform: none; letter-spacing: 0; }
+    html.lk-neopop body.locker-open #lockerAppRoot aside button.bg-emerald-50, html.lk-neopop body.locker-open #lockerAppRoot aside button[class*="bg-emerald-50"], html.lk-neopop body.locker-open #lockerAppRoot nav button[class*="bg-emerald-50"] { background: var(--Pat) !important; color: var(--P0) !important; border-color: var(--Pfg) !important; box-shadow: 3px 3px 0 var(--Pfg) !important; }
+    html[data-lkpop=dark] body.locker-open #lockerAppRoot aside button[class*="bg-emerald-50"] { color: #0d0d0d !important; }
+    html[data-lkpop=light] body.locker-open #lockerAppRoot aside button[class*="bg-emerald-50"] { color: #fff !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot aside button[class*="bg-emerald-50"] * { color: inherit !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot aside button[class*="bg-emerald-6"], html.lk-neopop body.locker-open #lockerAppRoot aside button[class*="bg-rose-6"] { box-shadow: 3px 3px 0 var(--Pfg) !important; border: 0 !important; text-transform: uppercase; letter-spacing: .06em; }
+    /* inputs */
+    html.lk-neopop body.locker-open #lockerAppRoot input:not([type=checkbox]):not([type=radio]), html.lk-neopop body.locker-open #lockerAppRoot select, html.lk-neopop body.locker-open #lockerAppRoot textarea { background: var(--P2) !important; color: var(--Pfg) !important; border: 0 !important; border-bottom: 1px solid var(--Pln) !important; box-shadow: none !important; }
+    html[data-lkpop=light] body.locker-open #lockerAppRoot input:not([type=checkbox]):not([type=radio]), html[data-lkpop=light] body.locker-open #lockerAppRoot select, html[data-lkpop=light] body.locker-open #lockerAppRoot textarea { border-bottom-color: #0d0d0d !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot input:focus, html.lk-neopop body.locker-open #lockerAppRoot select:focus, html.lk-neopop body.locker-open #lockerAppRoot textarea:focus { outline: none !important; border-bottom-color: var(--Pat) !important; box-shadow: 0 2px 0 var(--Pat) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot :focus-visible { outline: 2px solid var(--Pat) !important; outline-offset: 2px; }
+    /* tags / pills */
+    html.lk-neopop body.locker-open #lockerAppRoot span.rounded-full[class*="bg-"], html.lk-neopop body.locker-open #lockerAppRoot .lg-st { border-radius: 0 !important; text-transform: uppercase; letter-spacing: .1em; font-weight: 800; }
+    html.lk-neopop body.locker-open #lockerAppRoot .lg-st.gajuwaka { background: #06c270 !important; color: #fff !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot .lg-st.kurmannapalem { background: #6a35ff !important; color: #fff !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-emerald-950"] span.rounded-full, html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-blue-950"] span.rounded-full { background: var(--Pat) !important; color: #0d0d0d !important; border: 0 !important; }
+    /* KPI tiles: coloured 3D edges like CRED */
+    html.lk-neopop body.locker-open #lockerAppRoot #tab-dashboard .grid > .bg-white:nth-child(4n+1) { --edge: #6a35ff; }
+    html.lk-neopop body.locker-open #lockerAppRoot #tab-dashboard .grid > .bg-white:nth-child(4n+2) { --edge: #e5fe40; }
+    html.lk-neopop body.locker-open #lockerAppRoot #tab-dashboard .grid > .bg-white:nth-child(4n+3) { --edge: #ff8744; }
+    html.lk-neopop body.locker-open #lockerAppRoot #tab-dashboard .grid > .bg-white:nth-child(4n+4) { --edge: #06c270; }
+    html[data-lkpop=light] body.locker-open #lockerAppRoot #tab-dashboard .grid > .bg-white:nth-child(4n+2) { --edge: #a0b22d; }
+    @media (hover:hover) { html.lk-neopop body.locker-open #lockerAppRoot main .bg-white.rounded-xl:hover, html.lk-neopop body.locker-open #lockerAppRoot main .bg-white.rounded-2xl:hover { transform: translate(-2px,-2px); box-shadow: 1px 1px 0 var(--edge), 2px 2px 0 var(--edge), 3px 3px 0 var(--edge), 4px 4px 0 var(--edge), 5px 5px 0 var(--edge), 6px 6px 0 var(--edge) !important; } }
+    /* ledger */
+    html.lk-neopop body.locker-open #lockerAppRoot .lg-wrap td, html.lk-neopop body.locker-open #lockerAppRoot .lg-wrap th { background: var(--P1) !important; color: var(--Pfg); }
+    html.lk-neopop body.locker-open #lockerAppRoot .lg-wrap tr.open td, html.lk-neopop body.locker-open #lockerAppRoot .lg-wrap tr.val td { background: var(--P2) !important; color: var(--Pmu) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot .lg-wrap tr.close td { background: var(--P2) !important; border-top: 2px solid #06c270 !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot .lg-wrap tr.close td.bal { background: #06c270 !important; color: #fff !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 { background: var(--P0) !important; color: var(--Pfg) !important; box-shadow: none !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 * { color: var(--Pfg); }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 [class*="text-emerald-"], html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 #cloudSyncStatus { color: var(--Pmu) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 #appVerBadge { background: #e5fe40 !important; color: #0d0d0d !important; border: 0 !important; box-shadow: 2px 2px 0 var(--Pfg) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-emerald-950"]:not(header) h1, html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-emerald-950"]:not(header) h2, html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-emerald-950"]:not(header) h3, html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-blue-950"] h2, html.lk-neopop body.locker-open #lockerAppRoot [class*="bg-blue-950"] h3, html.lk-neopop body.locker-open #lockerAppRoot .bg-slate-900 h3, html.lk-neopop body.locker-open #lockerAppRoot .bg-slate-800 h3 { color: #fff !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot aside button[class*="bg-emerald-50"], html.lk-neopop body.locker-open #lockerAppRoot aside button[class*="bg-emerald-50"] *, html.lk-neopop body.locker-open #lockerAppRoot nav button[class*="bg-emerald-50"] * { color: inherit !important; }
+    html[data-lkpop=dark] body.locker-open #lockerAppRoot aside button[class*="bg-emerald-50"] { color: #0d0d0d !important; }
+    html[data-lkpop=light] body.locker-open #lockerAppRoot aside button[class*="bg-emerald-50"] { color: #fff !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot [id^="nav-"][class*="bg-emerald-50"] { background: var(--Pat) !important; border-color: var(--Pfg) !important; box-shadow: 3px 3px 0 var(--Pfg) !important; }
+    html[data-lkpop=dark] body.locker-open #lockerAppRoot [id^="nav-"][class*="bg-emerald-50"], html[data-lkpop=dark] body.locker-open #lockerAppRoot [id^="nav-"][class*="bg-emerald-50"] * { color: #0d0d0d !important; }
+    html[data-lkpop=light] body.locker-open #lockerAppRoot [id^="nav-"][class*="bg-emerald-50"], html[data-lkpop=light] body.locker-open #lockerAppRoot [id^="nav-"][class*="bg-emerald-50"] * { color: #fff !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot [id^="nav-"]:not([class*="bg-emerald-50"]) { box-shadow: none !important; border-color: transparent !important; text-transform: none; letter-spacing: 0; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 button:not(#themeMenu button), html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 select, html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 input { background: var(--P0) !important; color: var(--Pfg) !important; border: 1px solid var(--Pfg) !important; box-shadow: 1px 1px 0 var(--Pfg), 2px 2px 0 var(--Pfg), 3px 3px 0 var(--Pfg) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 button:not(#themeMenu button) * { color: var(--Pfg) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 div[class*="bg-emerald-"], html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 div[class*="bg-slate-"] { background: var(--P0) !important; border-color: var(--Pfg) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot .ae-chip, html.lk-neopop body.locker-open #lockerAppRoot .ae-reset { background: var(--P2) !important; color: var(--Pfg) !important; border: 1px solid var(--Pln) !important; text-transform: uppercase; letter-spacing: .06em; }
+    html.lk-neopop body.locker-open #lockerAppRoot .ae-chip.in { color: var(--cG) !important; } html.lk-neopop body.locker-open #lockerAppRoot .ae-chip.out { color: var(--cR) !important; } html.lk-neopop body.locker-open #lockerAppRoot .ae-chip.net { color: var(--cB) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 #themeMenu button { background: transparent !important; border: 0 !important; box-shadow: none !important; color: var(--Pfg) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 #themeMenu .am-seg button { border: 1px solid var(--Pln) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 #themeMenu .am-seg button.on { background: var(--Pfg) !important; color: var(--P0) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 #themeMenu .tm-opt.on { background: var(--Pat) !important; }
+    html[data-lkpop=dark] body.locker-open #lockerAppRoot header.bg-emerald-950 #themeMenu .tm-opt.on, html[data-lkpop=dark] body.locker-open #lockerAppRoot header.bg-emerald-950 #themeMenu .tm-opt.on * { color: #0d0d0d !important; }
+    html[data-lkpop=light] body.locker-open #lockerAppRoot header.bg-emerald-950 #themeMenu .tm-opt.on, html[data-lkpop=light] body.locker-open #lockerAppRoot header.bg-emerald-950 #themeMenu .tm-opt.on * { color: #fff !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header.bg-emerald-950 #themeMenu button.text-rose-600 { color: var(--cR) !important; }
+    /* theme menu, toasts, update popup */
+    html.lk-neopop body.locker-open #lockerAppRoot #themeMenu { background: var(--P1) !important; color: var(--Pfg) !important; border: 1px solid var(--Pfg) !important; box-shadow: 4px 4px 0 var(--Pfg) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot #themeMenu .tm-opt, html.lk-neopop body.locker-open #lockerAppRoot #themeMenu .am-seg button { text-transform: none; letter-spacing: 0; box-shadow: none !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot #themeMenu .tm-opt.on { background: var(--Pat) !important; color: var(--P0) !important; }
+    html[data-lkpop=dark] body.locker-open #lockerAppRoot #themeMenu .tm-opt.on { color: #0d0d0d !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot #cdUpdate .box { background: var(--P1) !important; color: var(--Pfg); border: 1px solid var(--Pfg); box-shadow: 6px 6px 0 #6a35ff !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot #toast, html.lk-neopop body.locker-open #lockerAppRoot .toast { background: #e5fe40 !important; color: #0d0d0d !important; box-shadow: 4px 4px 0 var(--Pfg) !important; }
+    @media print { html.lk-neopop body.locker-open #lockerAppRoot body, html.lk-neopop body.locker-open #lockerAppRoot .bg-white { background: #fff !important; color: #000 !important; box-shadow: none !important; } }
+    html.lk-neopop body.locker-open { background: var(--P0) !important; }
+    html.lk-neopop body.locker-open #lockerAppRoot header #lkVerBadge { background: #e5fe40 !important; color: #0d0d0d !important; border: 0 !important; box-shadow: 2px 2px 0 var(--Pfg) !important; }
     @media (prefers-reduced-motion: reduce) { #lockerAppRoot *, body.locker-open::before { animation: none !important; transition: none !important; } }
     @media print { body.locker-open::before { display: none !important; } }
 </style>
@@ -2855,7 +2980,7 @@
     // Bump this one line for every build/phase; every on-screen display of the
     // version (Settings modal, header label, tab title) reads from it instead
     // of being hardcoded separately. 1.0.0 = everything built through "Phase 1".
-    var APP_VERSION = '1.3.20';
+    var APP_VERSION = '1.3.21';
 
     // ===================== SHARED DATE/TIME DISPLAY FORMATTERS =====================
     // Every date/time shown to the user anywhere in the app (on-screen, print,
@@ -10058,7 +10183,7 @@
           <option value="kurmannapalem">Kurmannapalem</option>
           <option value="owner">Admin</option>
         </select>
-        <button id="lkThemeBtn" type="button" onclick="toggleLockerTheme()" title="Switch the Cash Locker theme (Liquid Glass / Classic)" class="flex items-center space-x-1.5 bg-emerald-900/80 hover:bg-emerald-800 px-2.5 py-1 sm:py-1.5 rounded-lg border border-emerald-700/50 text-xs text-white font-semibold">
+        <button id="lkThemeBtn" type="button" onclick="toggleLockerTheme()" title="Switch the Cash Locker theme (Liquid Glass / Classic / NeoPOP Dark / NeoPOP Light)" class="flex items-center space-x-1.5 bg-emerald-900/80 hover:bg-emerald-800 px-2.5 py-1 sm:py-1.5 rounded-lg border border-emerald-700/50 text-xs text-white font-semibold">
           <i class="fa-solid fa-palette text-emerald-400 text-xs"></i><span id="lkThemeLabel">Liquid Glass</span>
         </button>
         <button id="adminToggleBtn" type="button" onclick="toggleAdminLogin()" class="flex items-center space-x-1.5 bg-emerald-900/80 hover:bg-emerald-800 px-2.5 py-1 sm:py-1.5 rounded-lg border border-emerald-700/50 text-xs text-white font-semibold">
@@ -13999,16 +14124,25 @@
 
     // Cash Locker theme: Liquid Glass by default, Classic if chosen. Shared with
     // ChangeDeno on the same device (same saved setting).
-    function lockerThemeIsGlass() { try { return localStorage.getItem('ln_cash_theme') !== 'classic'; } catch (e) { return true; } }
+    const LK_THEMES = { glass: 'Liquid Glass', classic: 'Classic', 'neopop-dark': 'NeoPOP Dark', 'neopop-light': 'NeoPOP Light' };
+    const LK_THEME_ORDER = ['glass', 'classic', 'neopop-dark', 'neopop-light'];
+    function lockerTheme() { try { const t = localStorage.getItem('ln_cash_theme'); return LK_THEMES[t] ? t : 'glass'; } catch (e) { return 'glass'; } }
+    function lockerThemeIsGlass() { return lockerTheme() === 'glass'; }
     function applyLockerTheme() {
-        document.documentElement.classList.toggle('lk-glass', lockerThemeIsGlass());
-        const l = document.getElementById('lkThemeLabel'); if (l) l.textContent = lockerThemeIsGlass() ? 'Liquid Glass' : 'Classic';
+        const t = lockerTheme(), r = document.documentElement, pop = t.indexOf('neopop') === 0;
+        r.classList.toggle('lk-glass', t === 'glass'); r.classList.toggle('lk-neopop', pop);
+        if (pop) {
+            r.setAttribute('data-lkpop', t.slice(7));
+            if (!document.getElementById('popFonts')) { const l = document.createElement('link'); l.id = 'popFonts'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&family=Bodoni+Moda:opsz,wght@6..96,600;6..96,700&display=swap'; document.head.appendChild(l); }
+        } else r.removeAttribute('data-lkpop');
+        const l = document.getElementById('lkThemeLabel'); if (l) l.textContent = LK_THEMES[t];
         const v = document.getElementById('lkVerBadge'); if (v && typeof APP_VERSION !== 'undefined') v.textContent = 'v' + APP_VERSION;
     }
     function toggleLockerTheme() {
-        try { if (lockerThemeIsGlass()) localStorage.setItem('ln_cash_theme', 'classic'); else localStorage.removeItem('ln_cash_theme'); } catch (e) {}
+        const next = LK_THEME_ORDER[(LK_THEME_ORDER.indexOf(lockerTheme()) + 1) % LK_THEME_ORDER.length];
+        try { if (next === 'glass') localStorage.removeItem('ln_cash_theme'); else localStorage.setItem('ln_cash_theme', next); } catch (e) {}
         applyLockerTheme();
-        if (typeof showAppToast === 'function') showAppToast(lockerThemeIsGlass() ? '✨ Liquid Glass theme on' : 'Classic theme on');
+        if (typeof showAppToast === 'function') showAppToast(LK_THEMES[next] + ' theme on');
     }
     window.addEventListener('storage', e => { if (e.key === 'ln_cash_theme') applyLockerTheme(); });
     document.addEventListener('DOMContentLoaded', applyLockerTheme);
