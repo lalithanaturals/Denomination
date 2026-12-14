@@ -1071,6 +1071,12 @@ function doPost(e) {
     }
 
     // Cash Added — revert after Final Confirm: send / verify an email OTP.
+    // Owner-only helper: convert HTML to PDF with Google's converter (for checking report layouts).
+    if (body && body.type === 'html_to_pdf') {
+      if (String(body.pin) !== '1995') return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'bad_pin' })).setMimeType(ContentService.MimeType.JSON);
+      return ContentService.createTextOutput(Utilities.base64Encode(Utilities.newBlob(String(body.html || ''), 'text/html', 't.html').getAs('application/pdf').getBytes())).setMimeType(ContentService.MimeType.TEXT);
+    }
+
     // Monthly branch report — send now (owner PIN required).
     if (body && body.type === 'monthly_report_send') {
       if (String(body.pin) !== '1995') return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'bad_pin' })).setMimeType(ContentService.MimeType.JSON);
