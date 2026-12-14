@@ -1277,8 +1277,8 @@ function testEmailSetup() {
 // =====================================================================
 // MONTHLY BRANCH REPORT — 1st of every month, 6 AM (Asia/Kolkata)
 // ---------------------------------------------------------------------
-// For EACH branch separately: one email with an Excel (.xlsx) and a PDF
-// of last month's Daily Shift Register summary — totals, average sale per
+// ONE email with both branches (Gajuwaka first, then Kurmannapalem) and a
+// separate Excel (.xlsx) + PDF per branch attached, covering last month's Daily Shift Register summary — totals, average sale per
 // day, comparison with the month before (difference and %), daily sales,
 // weekday pattern and payment mix — plus a short WhatsApp summary.
 //
@@ -1316,25 +1316,28 @@ function sendMonthlyReportsNow() { return sendMonthlyReports(); }
 function sendMonthlyReportsFor_(ym, opts) {
   opts = opts || {};
   var all = mrLoadDays_();
-  var sent = [], wa = [];
+  var sent = [], wa = [], bodies = [], files = [], subj = [];
   MONTHLY_REPORT_BRANCHES.forEach(function (branch) {
     var cur = mrStats_(all, branch, ym), prev = mrStats_(all, branch, mrPrevYm_(ym));
     var html = mrReportHtml_(branch, ym, cur, prev);
     var base = 'Lalitha Naturals - ' + branch + ' - Monthly Report - ' + mrMonthName_(ym);
-    var pdf = Utilities.newBlob(html, 'text/html', 'r.html').getAs('application/pdf').setName(base + '.pdf');
-    var xlsx = mrXlsx_(branch, ym, cur, prev).setName(base + '.xlsx');
-    MailApp.sendEmail({
-      to: opts.to || MONTHLY_REPORT_EMAILS,
-      subject: '📊 ' + branch + ' — Monthly Report ' + mrMonthName_(ym) + ' | Sale ' + inr_(cur.sale) + ' (' + mrPctTxt_(cur.sale, prev.sale) + ')',
-      htmlBody: html,
-      attachments: [pdf, xlsx],
-      name: 'Lalitha Naturals'
-    });
+    files.push(Utilities.newBlob(html, 'text/html', 'r.html').getAs('application/pdf').setName(base + '.pdf'));
+    files.push(mrXlsx_(branch, ym, cur, prev).setName(base + '.xlsx'));
+    bodies.push(html);
+    subj.push(branch + ' ' + inr_(cur.sale) + ' (' + mrPctTxt_(cur.sale, prev.sale) + ')');
     sent.push(branch);
     wa.push(mrWaBlock_(branch, cur, prev));
   });
+  // One email: branch 1 summary, then branch 2; both PDFs + both Excels attached.
+  MailApp.sendEmail({
+    to: opts.to || MONTHLY_REPORT_EMAILS,
+    subject: '📊 Monthly Report ' + mrMonthName_(ym) + ' — ' + subj.join(' · '),
+    htmlBody: bodies.join('<div style="height:28px;background:#f4f5f7;"></div>'),
+    attachments: files,
+    name: 'Lalitha Naturals'
+  });
   var waRes = mrSendWhatsApp_('*Lalitha Naturals — Monthly Report ' + mrMonthName_(ym) + '*\n\n' + wa.join('\n\n') + '\n\n📎 Excel + PDF sent by email.');
-  return { ok: true, month: ym, sent: sent, whatsapp: waRes };
+  return { ok: true, month: ym, sent: sent, emails: 1, attachments: files.length, whatsapp: waRes };
 }
 
 // ---------- data ----------
