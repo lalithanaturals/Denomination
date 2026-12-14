@@ -1223,6 +1223,10 @@ function doGet(e) {
     if (type === 'monthly_report_preview') {
       var pm = /^\d{4}-\d{2}$/.test(e.parameter.month || '') ? e.parameter.month : mrPrevYm_(Utilities.formatDate(new Date(), MR_TZ, 'yyyy-MM'));
       var pb = e.parameter.branch || 'Gajuwaka', pall = mrLoadDays_();
+      if (pb === 'compare') {
+        var cs = MONTHLY_REPORT_BRANCHES.map(function (b) { return { name: b, c: mrStats_(pall, b, pm), p: mrStats_(pall, b, mrPrevYm_(pm)) }; });
+        return HtmlService.createHtmlOutput(mrCompareHtmlPop_(pm, cs[0], cs[1])).setTitle('Branch comparison — ' + mrMonthName_(pm));
+      }
       var pc0 = mrStats_(pall, pb, pm), pp0 = mrStats_(pall, pb, mrPrevYm_(pm)), pth = e.parameter.theme || '';
       var phtml = pth === 'pop' || pth === 'popdark' ? mrReportHtmlPop_(pb, pm, pc0, pp0, pth === 'popdark') : mrReportHtml_(pb, pm, pc0, pp0);
       return HtmlService.createHtmlOutput(phtml).setTitle(pb + ' — ' + mrMonthName_(pm));
@@ -1286,8 +1290,8 @@ function testEmailSetup() {
 // =====================================================================
 // MONTHLY BRANCH REPORT — 1st of every month, 6 AM (Asia/Kolkata)
 // ---------------------------------------------------------------------
-// ONE email with both branches (Gajuwaka first, then Kurmannapalem) and a
-// separate Excel (.xlsx) + PDF per branch attached, covering last month's Daily Shift Register summary — totals, average sale per
+// ONE email (NeoPOP Light theme): Gajuwaka, then Kurmannapalem, then a
+// branch comparison — each as its own PDF + Excel (6 files), covering last month's Daily Shift Register summary — totals, average sale per
 // day, comparison with the month before (difference and %), daily sales,
 // weekday pattern and payment mix — plus a short WhatsApp summary.
 //
@@ -1322,30 +1326,42 @@ function sendMonthlyReports() {
 }
 function sendMonthlyReportsNow() { return sendMonthlyReports(); }
 
+function mrPdf_(html, name) {
+  return Utilities.newBlob('<html><head><meta charset="utf-8"></head><body style="margin:0;background:#efefef;">' + html + '</body></html>', 'text/html', 'r.html').getAs('application/pdf').setName(name);
+}
 function sendMonthlyReportsFor_(ym, opts) {
   opts = opts || {};
   var all = mrLoadDays_();
-  var sent = [], wa = [], bodies = [], files = [], subj = [];
+  var sent = [], wa = [], bodies = [], files = [], subj = [], S = [];
   MONTHLY_REPORT_BRANCHES.forEach(function (branch) {
     var cur = mrStats_(all, branch, ym), prev = mrStats_(all, branch, mrPrevYm_(ym));
-    var html = mrReportHtml_(branch, ym, cur, prev);
+    S.push({ name: branch, c: cur, p: prev });
+    var html = mrReportHtmlPop_(branch, ym, cur, prev, false);
     var base = 'Lalitha Naturals - ' + branch + ' - Monthly Report - ' + mrMonthName_(ym);
-    files.push(Utilities.newBlob(html, 'text/html', 'r.html').getAs('application/pdf').setName(base + '.pdf'));
+    files.push(mrPdf_(html, base + '.pdf'));
     files.push(mrXlsx_(branch, ym, cur, prev).setName(base + '.xlsx'));
     bodies.push(html);
     subj.push(branch + ' ' + inr_(cur.sale) + ' (' + mrPctTxt_(cur.sale, prev.sale) + ')');
     sent.push(branch);
     wa.push(mrWaBlock_(branch, cur, prev));
   });
-  // One email: branch 1 summary, then branch 2; both PDFs + both Excels attached.
+  // Branch comparison (Gajuwaka vs Kurmannapalem) — PDF + Excel, same NeoPOP Light theme.
+  var cmpHtml = mrCompareHtmlPop_(ym, S[0], S[1]);
+  var cmpBase = 'Lalitha Naturals - Branch Comparison - ' + mrMonthName_(ym);
+  files.push(mrPdf_(cmpHtml, cmpBase + '.pdf'));
+  files.push(mrCompareXlsx_(ym, S[0], S[1]).setName(cmpBase + '.xlsx'));
+  bodies.push(cmpHtml);
+  // One email: branch 1, branch 2, then the comparison; 3 PDFs + 3 Excels attached.
   MailApp.sendEmail({
     to: opts.to || MONTHLY_REPORT_EMAILS,
     subject: '📊 Monthly Report ' + mrMonthName_(ym) + ' — ' + subj.join(' · '),
-    htmlBody: bodies.join('<div style="height:28px;background:#f4f5f7;"></div>'),
+    htmlBody: bodies.join('<div style="height:28px;background:#efefef;"></div>'),
     attachments: files,
     name: 'Lalitha Naturals'
   });
-  var waRes = mrSendWhatsApp_('*Lalitha Naturals — Monthly Report ' + mrMonthName_(ym) + '*\n\n' + wa.join('\n\n') + '\n\n📎 Excel + PDF sent by email.');
+  var tot = S[0].c.sale + S[1].c.sale, ptot = S[0].p.sale + S[1].p.sale;
+  var waRes = mrSendWhatsApp_('*Lalitha Naturals — Monthly Report ' + mrMonthName_(ym) + '*\n\n' + wa.join('\n\n') +
+    '\n\n🏆 *Both branches*: ' + inr_(tot) + ' (' + mrPctTxt_(tot, ptot) + ')' + '\n\n📎 Excel + PDF sent by email.');
   return { ok: true, month: ym, sent: sent, emails: 1, attachments: files.length, whatsapp: waRes };
 }
 
@@ -1543,52 +1559,74 @@ function mrSendWhatsApp_(text) {
 }
 
 // ---------- Excel (.xlsx built directly, no Drive needed) ----------
-function mrXlsx_(branch, ym, c, p) {
-  var esc = function (v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
-  var col = function (i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
-  // cell: {v, s(style id), f(formula)}
-  function sheetXml(rows, widths, extra) {
-    var x = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'];
-    x.push('<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>');
-    x.push('<cols>' + widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols><sheetData>');
-    rows.forEach(function (r, ri) {
-      x.push('<row r="' + (ri + 1) + '"' + (r.ht ? ' ht="' + r.ht + '" customHeight="1"' : '') + '>');
-      (r.cells || r).forEach(function (cl, ci) {
-        if (cl == null) return;
-        var o = typeof cl === 'object' ? cl : { v: cl }, ref = col(ci) + (ri + 1), s = o.s ? ' s="' + o.s + '"' : '';
-        if (o.f) x.push('<c r="' + ref + '"' + s + '><f>' + esc(o.f) + '</f></c>');
-        else if (typeof o.v === 'number') x.push('<c r="' + ref + '"' + s + '><v>' + o.v + '</v></c>');
-        else if (o.v === '' || o.v == null) x.push('<c r="' + ref + '"' + s + '/>');
-        else x.push('<c r="' + ref + '"' + s + ' t="inlineStr"><is><t xml:space="preserve">' + esc(o.v) + '</t></is></c>');
-      });
-      x.push('</row>');
+// ---------- Excel helpers (.xlsx built directly, no Drive needed; NeoPOP colours) ----------
+function mrXEsc_(v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function mrXCol_(i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+// cell: value, or {v, s(style id), f(formula)}
+function mrXSheet_(rows, widths, extra) {
+  var esc = mrXEsc_, col = mrXCol_;
+  var x = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'];
+  x.push('<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>');
+  x.push('<cols>' + widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols><sheetData>');
+  rows.forEach(function (r, ri) {
+    x.push('<row r="' + (ri + 1) + '"' + (r.ht ? ' ht="' + r.ht + '" customHeight="1"' : '') + '>');
+    (r.cells || r).forEach(function (cl, ci) {
+      if (cl == null) return;
+      var o = typeof cl === 'object' ? cl : { v: cl }, ref = col(ci) + (ri + 1), s = o.s ? ' s="' + o.s + '"' : '';
+      if (o.f) x.push('<c r="' + ref + '"' + s + '><f>' + esc(o.f) + '</f></c>');
+      else if (typeof o.v === 'number') x.push('<c r="' + ref + '"' + s + '><v>' + o.v + '</v></c>');
+      else if (o.v === '' || o.v == null) x.push('<c r="' + ref + '"' + s + '/>');
+      else x.push('<c r="' + ref + '"' + s + ' t="inlineStr"><is><t xml:space="preserve">' + esc(o.v) + '</t></is></c>');
     });
-    x.push('</sheetData>' + (extra || '') + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>');
-    return x.join('');
-  }
-  function dataBar(ref, rgb) {
-    return '<conditionalFormatting sqref="' + ref + '"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF' + rgb + '"/></dataBar></cfRule></conditionalFormatting>';
-  }
-  // styles: 0 normal, 1 title, 2 header, 3 money, 4 money bold, 5 pct, 6 int, 7 subtitle, 8 total row money, 9 total label, 10 date text, 11 green pct, 12 red pct
-  var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    x.push('</row>');
+  });
+  x.push('</sheetData>' + (extra || '') + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>');
+  return x.join('');
+}
+function mrXDataBar_(ref, rgb) {
+  return '<conditionalFormatting sqref="' + ref + '"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF' + rgb + '"/></dataBar></cfRule></conditionalFormatting>';
+}
+// styles: 0 normal, 1 title (black), 2 header (black/white), 3 money, 4 money bold, 5 pct, 6 int, 7 lime label, 8 total money (lime), 9 total label (lime), 10 bold text, 11 total int (lime)
+function mrXStyles_() {
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
     '<numFmts count="2"><numFmt numFmtId="164" formatCode="[&gt;=100000]&quot;₹&quot;##\\,##\\,##0;[&lt;0]&quot;-₹&quot;##,##0;&quot;₹&quot;##,##0"/><numFmt numFmtId="165" formatCode="+0.0%;[Red]-0.0%;0.0%"/></numFmts>' +
-    '<fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="16"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FF6B7280"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>' +
-    '<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF111827"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F4F6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF374151"/><bgColor indexed="64"/></patternFill></fill></fills>' +
-    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFE5E7EB"/></bottom><diagonal/></border></borders>' +
+    '<fonts count="6"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="16"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF0D0D0D"/><name val="Calibri"/></font></fonts>' +
+    '<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0D0D0D"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE5FE40"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF6A35FF"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD2D2D2"/></bottom><diagonal/></border></borders>' +
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="12">' +
     '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1"/>' +
     '<xf xfId="0" numFmtId="0" fontId="1" fillId="2" borderId="0" applyFont="1" applyFill="1"/>' +
-    '<xf xfId="0" numFmtId="0" fontId="2" fillId="3" borderId="1" applyFont="1" applyFill="1" applyBorder="1"/>' +
+    '<xf xfId="0" numFmtId="0" fontId="2" fillId="2" borderId="0" applyFont="1" applyFill="1"/>' +
     '<xf xfId="0" numFmtId="164" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1"/>' +
     '<xf xfId="0" numFmtId="164" fontId="3" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1"/>' +
-    '<xf xfId="0" numFmtId="165" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1"/>' +
+    '<xf xfId="0" numFmtId="165" fontId="3" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1"/>' +
     '<xf xfId="0" numFmtId="1" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1"/>' +
-    '<xf xfId="0" numFmtId="0" fontId="4" fillId="4" borderId="0" applyFont="1" applyFill="1"/>' +
-    '<xf xfId="0" numFmtId="164" fontId="4" fillId="2" borderId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>' +
-    '<xf xfId="0" numFmtId="0" fontId="4" fillId="2" borderId="0" applyFont="1" applyFill="1"/>' +
+    '<xf xfId="0" numFmtId="0" fontId="5" fillId="3" borderId="0" applyFont="1" applyFill="1"/>' +
+    '<xf xfId="0" numFmtId="164" fontId="5" fillId="3" borderId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>' +
+    '<xf xfId="0" numFmtId="0" fontId="5" fillId="3" borderId="0" applyFont="1" applyFill="1"/>' +
     '<xf xfId="0" numFmtId="0" fontId="3" fillId="0" borderId="1" applyFont="1" applyBorder="1"/>' +
-    '<xf xfId="0" numFmtId="1" fontId="4" fillId="2" borderId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>' +
+    '<xf xfId="0" numFmtId="1" fontId="5" fillId="3" borderId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>' +
     '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+}
+function mrXPack_(sheets) {
+  var ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+    sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') +
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
+  var wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+    sheets.map(function (s, i) { return '<sheet name="' + mrXEsc_(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>';
+  var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') +
+    '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+  var files = [['[Content_Types].xml', ct],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', wb], ['xl/_rels/workbook.xml.rels', rels], ['xl/styles.xml', mrXStyles_()]]
+    .concat(sheets.map(function (s, i) { return ['xl/worksheets/sheet' + (i + 1) + '.xml', s.xml]; }));
+  var zip = Utilities.zip(files.map(function (f) { return Utilities.newBlob(f[1], 'application/xml', f[0]); }), 'report.xlsx');
+  return Utilities.newBlob(zip.getBytes(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'report.xlsx');
+}
+
+function mrXlsx_(branch, ym, c, p) {
+  var col = mrXCol_, sheetXml = mrXSheet_, dataBar = mrXDataBar_;
   var M = function (v) { return { v: Math.round(v || 0), s: 3 }; };
   // Sheet 1: Summary
   var S = [];
@@ -1606,7 +1644,7 @@ function mrXlsx_(branch, ym, c, p) {
   S.push([]);
   S.push([{ v: 'Best day', s: 10 }, { v: c.best ? mrDdMon_(c.best.date) + ' (' + MR_DOW[mrDow_(c.best.date)] + ')' : '-' }, c.best ? M(c.best.sale) : '']);
   S.push([{ v: 'Lowest day', s: 10 }, { v: c.low ? mrDdMon_(c.low.date) + ' (' + MR_DOW[mrDow_(c.low.date)] + ')' : '-' }, c.low ? M(c.low.sale) : '']);
-  var sumXml = sheetXml(S, [34, 16, 16, 16, 12], dataBar('B5:C6', '0B8F5A'));
+  var sumXml = sheetXml(S, [34, 16, 16, 16, 12], dataBar('B5:C6', '6A35FF'));
   // Sheet 2: Daily
   var D = [];
   var hd = ['Date', 'Day', 'Cashier', 'Final Sale', 'Software Sale', 'Grand Total', 'UPI', 'Card', 'Pluxee', 'Expenses', 'Owner Bills', 'Vendor Pay', 'Staff Bills', 'Unbilled', 'Variance', 'Closing Bal', 'Soiled'];
@@ -1619,23 +1657,13 @@ function mrXlsx_(branch, ym, c, p) {
   for (var k = 3; k < hd.length; k++) tr.push(k === 15 ? { v: '', s: 9 } : { f: 'SUM(' + col(k) + '3:' + col(k) + last + ')', s: 8 });
   D.push(tr);
   D.push([{ v: '', s: 0 }, { v: '', s: 0 }, { v: 'Average / day', s: 10 }, { f: 'IFERROR(AVERAGE(D3:D' + last + '),0)', s: 4 }]);
-  var dailyXml = sheetXml(D, [12, 7, 18, 14, 14, 14, 12, 10, 10, 12, 12, 12, 12, 12, 11, 12, 10], c.days.length ? dataBar('D3:D' + last, '0B8F5A') + dataBar('J3:J' + last, 'EF4444') : '');
+  var dailyXml = sheetXml(D, [12, 7, 18, 14, 14, 14, 12, 10, 10, 12, 12, 12, 12, 12, 11, 12, 10], c.days.length ? dataBar('D3:D' + last, '6A35FF') + dataBar('J3:J' + last, 'EE4D37') : '');
   // Sheet 3: Weekday
   var W = [{ ht: 26, cells: [{ v: 'Average sale by day of the week — ' + mrMonthName_(ym), s: 1 }, { v: '', s: 1 }, { v: '', s: 1 }, { v: '', s: 1 }] },
     [{ v: 'DAY', s: 2 }, { v: 'DAYS', s: 2 }, { v: 'TOTAL SALE', s: 2 }, { v: 'AVERAGE SALE', s: 2 }]];
   [1, 2, 3, 4, 5, 6, 0].forEach(function (i) { W.push([{ v: MR_DOW[i], s: 10 }, { v: c.weekdayN[i], s: 6 }, M(c.weekday[i]), M(c.weekdayN[i] ? c.weekday[i] / c.weekdayN[i] : 0)]); });
   var wkXml = sheetXml(W, [12, 8, 16, 16], dataBar('D3:D9', '6A35FF'));
-  // package
-  var blobs = [
-    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
-    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Summary" sheetId="1" r:id="rId1"/><sheet name="Daily" sheetId="2" r:id="rId2"/><sheet name="Weekday" sheetId="3" r:id="rId3"/></sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>'],
-    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
-    ['xl/styles.xml', styles],
-    ['xl/worksheets/sheet1.xml', sumXml], ['xl/worksheets/sheet2.xml', dailyXml], ['xl/worksheets/sheet3.xml', wkXml]
-  ].map(function (f) { return Utilities.newBlob(f[1], 'application/xml', f[0]); });
-  var zip = Utilities.zip(blobs, 'report.xlsx');
-  return Utilities.newBlob(zip.getBytes(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'report.xlsx');
+  return mrXPack_([{ name: 'Summary', xml: sumXml }, { name: 'Daily', xml: dailyXml }, { name: 'Weekday', xml: wkXml }]);
 }
 
 // ---------- CRED NeoPOP report theme (light / dark) ----------
@@ -1767,4 +1795,149 @@ function mrReportHtmlPop_(branch, ym, c, p, dark) {
   h.push('</table><div style="font-size:9px;color:' + K.mu + ';margin-top:14px;letter-spacing:1px;">GENERATED FROM THE DAILY SHIFT REGISTER · ' + Utilities.formatDate(new Date(), MR_TZ, 'dd MMM yyyy, hh:mm a').toUpperCase() + '</div></td></tr>');
   h.push('</table></div>');
   return h.join('');
+}
+
+// ---------- Branch comparison (NeoPOP Light): Gajuwaka vs Kurmannapalem ----------
+var MR_BCOL = ['#6a35ff', '#ff8744']; // branch 1 purple, branch 2 orange
+function mrCompareHtmlPop_(ym, A, B) {
+  // A/B = { name, c (this month stats), p (previous month stats) }
+  var K = { bg: '#ffffff', alt: '#f4f4f4', fg: '#0d0d0d', mu: '#5c5c5c', ln: '#d2d2d2', bd: '#0d0d0d' };
+  var LIME = '#e5fe40', GRN = '#06c270', RED = '#ee4d37', CA = MR_BCOL[0], CB = MR_BCOL[1];
+  var F = 'font-family:Helvetica,Arial,sans-serif;', SERIF = "font-family:'Bodoni Moda',Didot,'Times New Roman',Georgia,serif;";
+  var a = A.c, b = B.c, tot = a.sale + b.sale, ptot = A.p.sale + B.p.sale;
+  var h = [];
+  function sec(t, col) { return '<tr><td style="padding:26px 26px 10px;"><table cellpadding="0" cellspacing="0"><tr><td style="width:12px;height:12px;background:' + col + ';"></td><td style="padding-left:10px;font-size:12px;font-weight:bold;letter-spacing:2.5px;">' + t.toUpperCase() + '</td></tr></table></td></tr>'; }
+  function pill(x, y) {
+    var pc = mrPct_(x, y); if (pc == null) return '<span style="background:' + K.alt + ';color:' + K.mu + ';padding:3px 8px;font-size:11px;font-weight:bold;">NEW</span>';
+    return '<span style="background:' + (x >= y ? GRN : RED) + ';color:#fff;padding:3px 8px;font-size:11px;font-weight:bold;letter-spacing:1px;">' + (x >= y ? '▲ ' : '▼ ') + Math.abs(pc).toFixed(1) + '%</span>';
+  }
+  function card(S, col) {
+    return '<td width="33%" valign="top" style="border:2px solid ' + K.bd + ';border-right:7px solid ' + col + ';border-bottom:7px solid ' + col + ';padding:14px 16px;">' +
+      '<div style="font-size:10px;font-weight:bold;letter-spacing:2px;color:' + K.mu + ';">' + esc_(S.name).toUpperCase() + '</div>' +
+      '<div style="' + SERIF + 'font-size:28px;font-weight:bold;margin:6px 0;">' + inr_(S.c.sale) + '</div>' + pill(S.c.sale, S.p.sale) +
+      '<div style="font-size:11px;color:' + K.mu + ';margin-top:8px;">Avg/day <b style="color:' + K.fg + ';">' + inr_(S.c.avg) + '</b> · ' + S.c.n + ' days</div></td>';
+  }
+  function bar2(va, vb, mx, fa, fb) {
+    fa = fa || inr_; fb = fb || inr_;
+    var wa = Math.max(1, Math.round(va / mx * 100)), wb = Math.max(1, Math.round(vb / mx * 100));
+    return '<td><table width="100%" cellpadding="0" cellspacing="0"><tr><td width="' + wa + '%" style="background:' + CA + ';height:13px;"></td><td></td></tr></table>' +
+      '<table width="100%" cellpadding="0" cellspacing="0" style="margin-top:3px;"><tr><td width="' + wb + '%" style="background:' + CB + ';height:13px;"></td><td></td></tr></table></td>' +
+      '<td width="150" style="font-size:11px;white-space:nowrap;padding-left:6px;"><b style="color:' + CA + ';">' + fa(va) + '</b><br><b style="color:' + CB + ';">' + fb(vb) + '</b></td>';
+  }
+  h.push('<div style="' + F + 'background:#efefef;padding:18px;color:' + K.fg + ';">');
+  h.push('<table width="100%" cellpadding="0" cellspacing="0" style="max-width:760px;margin:0 auto;background:' + K.bg + ';border:2px solid ' + K.bd + ';">');
+  h.push('<tr><td style="background:#0d0d0d;padding:22px 26px 20px;border-bottom:7px solid ' + LIME + ';">' +
+    '<div style="color:' + LIME + ';font-size:11px;font-weight:bold;letter-spacing:3px;">LALITHA NATURALS · BRANCH COMPARISON</div>' +
+    '<div style="' + SERIF + 'color:#fff;font-size:34px;font-weight:bold;margin-top:6px;">' + esc_(A.name) + ' <span style="color:' + LIME + ';">vs</span> ' + esc_(B.name) + '</div>' +
+    '<div style="color:#bdbdbd;font-size:13px;margin-top:4px;letter-spacing:1px;">' + mrMonthName_(ym).toUpperCase() + '  ·  WITH CHANGE FROM ' + mrMonthName_(A.p.ym).toUpperCase() + '</div></td></tr>');
+  // three cards: A, B, combined
+  h.push('<tr><td style="padding:24px 26px 4px;"><table width="100%" cellpadding="0" cellspacing="0"><tr>' + card(A, CA) + '<td width="14"></td>' + card(B, CB) + '<td width="14"></td>' +
+    '<td width="33%" valign="top" style="background:' + LIME + ';border:2px solid ' + K.bd + ';border-right:7px solid ' + K.bd + ';border-bottom:7px solid ' + K.bd + ';padding:14px 16px;">' +
+    '<div style="font-size:10px;font-weight:bold;letter-spacing:2px;">BOTH BRANCHES</div><div style="' + SERIF + 'font-size:28px;font-weight:bold;margin:6px 0;">' + inr_(tot) + '</div>' + pill(tot, ptot) +
+    '<div style="font-size:11px;margin-top:8px;">' + mrSigned_(tot - ptot) + ' vs ' + mrShortMonth_(A.p.ym) + '</div></td></tr></table></td></tr>');
+  // share of sales
+  var sa = tot ? a.sale / tot * 100 : 50;
+  h.push(sec('Share of total sale', '#0d0d0d'));
+  h.push('<tr><td style="padding:0 26px;"><table width="100%" cellpadding="0" cellspacing="0" style="border:2px solid ' + K.bd + ';"><tr>' +
+    '<td width="' + Math.max(1, Math.round(sa)) + '%" style="background:' + CA + ';color:#fff;font-size:12px;font-weight:bold;padding:7px 10px;">' + esc_(A.name).toUpperCase() + ' ' + sa.toFixed(0) + '%</td>' +
+    '<td style="background:' + CB + ';color:#0d0d0d;font-size:12px;font-weight:bold;padding:7px 10px;" align="right">' + esc_(B.name).toUpperCase() + ' ' + (100 - sa).toFixed(0) + '%</td></tr></table></td></tr>');
+  // side-by-side table
+  h.push(sec('Side by side — ' + mrMonthName_(ym), CA));
+  var rows = [['Final Sale', 'sale'], ['Average sale / day', 'avg'], ['Days recorded', 'n', 1], ['Software Sale', 'software'], ['UPI', 'upi'], ['Card', 'card'], ['Cash (approx.)', 'cash'],
+    ['Expenses', 'expenses'], ['Owner Bills', 'owners'], ['Vendor Pay', 'vendors'], ['Staff Bills', 'staff'], ['Unbilled', 'unbilled'], ['Variance (net)', 'variance', 'v'], ['Days with variance over ₹100', 'varDays', 1]];
+  h.push('<tr><td style="padding:0 26px;"><table width="100%" cellpadding="7" cellspacing="0" style="border-collapse:collapse;font-size:11.5px;border:1px solid ' + K.bd + ';">' +
+    '<tr style="background:#0d0d0d;color:#fff;font-size:9.5px;letter-spacing:1px;"><td><b>ITEM</b></td><td align="right"><b style="color:#c9b6ff;">' + esc_(A.name).toUpperCase() + '</b></td><td align="right"><b>CHANGE</b></td><td align="right"><b style="color:#ffb98f;">' + esc_(B.name).toUpperCase() + '</b></td><td align="right"><b>CHANGE</b></td><td align="right"><b>GAP (' + esc_(A.name.slice(0, 3)).toUpperCase() + '−' + esc_(B.name.slice(0, 3)).toUpperCase() + ')</b></td><td align="right" style="background:' + LIME + ';color:#0d0d0d;"><b>TOTAL</b></td></tr>');
+  rows.forEach(function (r, i) {
+    var k = r[1], va = a[k], vb = b[k], fmt = r[2] === 'v' ? mrSigned_ : r[2] ? String : inr_;
+    var ch = function (S) { var pc = mrPct_(S.c[k], S.p[k]); return pc == null ? '—' : '<span style="color:' + (S.c[k] >= S.p[k] ? '#037a46' : RED) + ';">' + (pc >= 0 ? '▲' : '▼') + Math.abs(pc).toFixed(1) + '%</span>'; };
+    var gap = va - vb, totv = k === 'avg' ? '—' : fmt(va + vb);
+    h.push('<tr style="border-top:1px solid ' + K.ln + ';' + (i % 2 ? 'background:' + K.alt + ';' : '') + (i < 2 ? 'font-weight:bold;' : '') + '"><td>' + r[0] + '</td><td align="right">' + fmt(va) + '</td><td align="right" style="font-size:10px;">' + ch(A) + '</td>' +
+      '<td align="right">' + fmt(vb) + '</td><td align="right" style="font-size:10px;">' + ch(B) + '</td><td align="right" style="font-weight:bold;color:' + (gap >= 0 ? CA : CB) + ';">' + (r[2] === 1 ? (gap > 0 ? '+' : '') + gap : mrSigned_(gap)) + '</td>' +
+      '<td align="right" style="font-weight:bold;background:#f8ffc9;">' + totv + '</td></tr>');
+  });
+  h.push('</table><div style="font-size:10px;color:' + K.mu + ';margin-top:6px;">CHANGE = vs ' + mrMonthName_(A.p.ym) + ' for that branch. GAP = ' + esc_(A.name) + ' minus ' + esc_(B.name) + ' (purple: ' + esc_(A.name) + ' higher, orange: ' + esc_(B.name) + ' higher).</div></td></tr>');
+  // at a glance bars
+  h.push(sec('At a glance', CB));
+  h.push('<tr><td style="padding:0 26px;"><table cellpadding="0" cellspacing="0" style="margin-bottom:8px;font-size:11px;"><tr><td style="width:10px;height:10px;background:' + CA + ';"></td><td style="padding:0 14px 0 6px;"><b>' + esc_(A.name) + '</b></td><td style="width:10px;height:10px;background:' + CB + ';"></td><td style="padding-left:6px;"><b>' + esc_(B.name) + '</b></td></tr></table>' +
+    '<table width="100%" cellpadding="3" cellspacing="0" style="font-size:12px;">');
+  [['Final Sale', 'sale'], ['Avg / day', 'avg'], ['UPI', 'upi'], ['Expenses', 'expenses'], ['Owner Bills', 'owners'], ['Vendor Pay', 'vendors'], ['Unbilled', 'unbilled']].forEach(function (r) {
+    var mx = Math.max(a[r[1]], b[r[1]], 1);
+    h.push('<tr><td width="90" style="font-weight:bold;">' + r[0] + '</td>' + bar2(a[r[1]], b[r[1]], mx) + '</tr><tr><td colspan="3" style="height:6px;"></td></tr>');
+  });
+  h.push('</table></td></tr>');
+  // daily: paired bars
+  h.push(sec('Daily Final Sale — both branches', CA));
+  var da = {}, db = {}; a.days.forEach(function (d) { da[+d.date.slice(8, 10)] = d.sale; }); b.days.forEach(function (d) { db[+d.date.slice(8, 10)] = d.sale; });
+  var cal = a.calDays || b.calDays, mx = 1, dn;
+  for (dn = 1; dn <= cal; dn++) mx = Math.max(mx, da[dn] || 0, db[dn] || 0);
+  var cw = Math.max(3, Math.floor((680 / cal - 3) / 2)), bars = '', labels = '';
+  for (dn = 1; dn <= cal; dn++) {
+    var ha = da[dn] ? Math.max(2, Math.round(da[dn] / mx * 150)) : 0, hb = db[dn] ? Math.max(2, Math.round(db[dn] / mx * 150)) : 0;
+    bars += '<td valign="bottom" style="height:160px;padding:0 1px;"><table cellpadding="0" cellspacing="0"><tr>' +
+      '<td valign="bottom"><div style="width:' + cw + 'px;height:' + ha + 'px;background:' + CA + ';"></div></td>' +
+      '<td valign="bottom"><div style="width:' + cw + 'px;height:' + hb + 'px;background:' + CB + ';"></div></td></tr></table></td>';
+    labels += '<td align="center" style="font-size:8px;color:' + K.mu + ';padding-top:4px;border-top:2px solid ' + K.bd + ';">' + dn + '</td>';
+  }
+  h.push('<tr><td style="padding:0 26px;"><table cellpadding="0" cellspacing="0"><tr>' + bars + '</tr><tr>' + labels + '</tr></table>' +
+    '<div style="font-size:11px;color:' + K.mu + ';margin-top:8px;"><span style="display:inline-block;width:10px;height:10px;background:' + CA + ';"></span> ' + esc_(A.name) + ' &nbsp; <span style="display:inline-block;width:10px;height:10px;background:' + CB + ';"></span> ' + esc_(B.name) + '</div></td></tr>');
+  // best days + weekday
+  h.push(sec('Best day & day-of-week pattern', GRN));
+  function wk(S) { return S.weekday.map(function (v, i) { return S.weekdayN[i] ? Math.round(v / S.weekdayN[i]) : 0; }); }
+  var wa = wk(a), wb = wk(b), wmx = Math.max.apply(null, wa.concat(wb).concat([1]));
+  h.push('<tr><td style="padding:0 26px;"><table cellpadding="0" cellspacing="0" style="margin-bottom:12px;"><tr>' +
+    [[A, CA], [B, CB]].map(function (x, i) {
+      var S = x[0].c; return (i ? '<td width="14"></td>' : '') + '<td style="border:2px solid ' + K.bd + ';border-right:5px solid ' + x[1] + ';border-bottom:5px solid ' + x[1] + ';padding:8px 12px;font-size:12px;"><b>' + esc_(x[0].name).toUpperCase() + '</b> best: ' +
+        (S.best ? mrDdMon_(S.best.date) + ' ' + MR_DOW[mrDow_(S.best.date)] + ' · <b>' + inr_(S.best.sale) + '</b>' : '—') + '</td>';
+    }).join('') + '</tr></table><table width="100%" cellpadding="3" cellspacing="0" style="font-size:12px;">');
+  [1, 2, 3, 4, 5, 6, 0].forEach(function (i) { h.push('<tr><td width="44" style="font-weight:bold;">' + MR_DOW[i].toUpperCase() + '</td>' + bar2(wa[i], wb[i], wmx) + '</tr>'); });
+  h.push('</table></td></tr>');
+  // daily table
+  h.push(sec('Day-by-day — Final Sale', '#0d0d0d'));
+  h.push('<tr><td style="padding:0 26px 24px;"><table width="100%" cellpadding="5" cellspacing="0" style="border-collapse:collapse;font-size:10.5px;border:1px solid ' + K.bd + ';">' +
+    '<tr style="background:#0d0d0d;color:#fff;font-size:9px;letter-spacing:1px;"><td><b>DATE</b></td><td align="right"><b>' + esc_(A.name).toUpperCase() + '</b></td><td align="right"><b>' + esc_(B.name).toUpperCase() + '</b></td><td align="right"><b>GAP</b></td><td align="right"><b>TOTAL</b></td><td align="right"><b>HIGHER</b></td></tr>');
+  for (dn = 1; dn <= cal; dn++) {
+    var x1 = da[dn], x2 = db[dn]; if (x1 == null && x2 == null) continue;
+    var iso = ym + '-' + (dn < 10 ? '0' : '') + dn, g = (x1 || 0) - (x2 || 0);
+    h.push('<tr style="border-top:1px solid ' + K.ln + ';' + (dn % 2 ? '' : 'background:' + K.alt + ';') + '"><td>' + mrDdMon_(iso) + ' ' + MR_DOW[mrDow_(iso)] + '</td><td align="right">' + (x1 == null ? '—' : inr_(x1)) + '</td><td align="right">' + (x2 == null ? '—' : inr_(x2)) + '</td>' +
+      '<td align="right" style="font-weight:bold;color:' + (g >= 0 ? CA : CB) + ';">' + mrSigned_(g) + '</td><td align="right"><b>' + inr_((x1 || 0) + (x2 || 0)) + '</b></td><td align="right"><span style="display:inline-block;width:9px;height:9px;background:' + (g >= 0 ? CA : CB) + ';"></span></td></tr>');
+  }
+  h.push('<tr style="background:' + LIME + ';font-weight:bold;"><td>TOTAL</td><td align="right">' + inr_(a.sale) + '</td><td align="right">' + inr_(b.sale) + '</td><td align="right">' + mrSigned_(a.sale - b.sale) + '</td><td align="right">' + inr_(tot) + '</td><td></td></tr>');
+  h.push('</table><div style="font-size:9px;color:' + K.mu + ';margin-top:14px;letter-spacing:1px;">GENERATED FROM THE DAILY SHIFT REGISTER · ' + Utilities.formatDate(new Date(), MR_TZ, 'dd MMM yyyy, hh:mm a').toUpperCase() + '</div></td></tr>');
+  h.push('</table></div>');
+  return h.join('');
+}
+
+function mrCompareXlsx_(ym, A, B) {
+  var a = A.c, b = B.c, M = function (v) { return { v: Math.round(v || 0), s: 3 }; };
+  var S = [{ ht: 28, cells: [{ v: 'Lalitha Naturals — ' + A.name + ' vs ' + B.name + ' — ' + mrMonthName_(ym), s: 1 }].concat([1, 2, 3, 4, 5, 6, 7].map(function () { return { v: '', s: 1 }; })) },
+    [{ v: 'GAP = ' + A.name + ' minus ' + B.name + '. Change % = vs ' + mrMonthName_(A.p.ym) + ' for that branch.' }], [],
+    [{ v: 'ITEM', s: 2 }, { v: A.name.toUpperCase(), s: 2 }, { v: B.name.toUpperCase(), s: 2 }, { v: 'GAP', s: 2 }, { v: 'TOTAL', s: 2 }, { v: A.name.toUpperCase() + ' CHANGE %', s: 2 }, { v: B.name.toUpperCase() + ' CHANGE %', s: 2 }, { v: 'SHARE OF ' + A.name.toUpperCase(), s: 2 }]];
+  var rows = [['Final Sale', 'sale'], ['Average sale / day', 'avg'], ['Days recorded', 'n', 1], ['Software Sale', 'software'], ['UPI', 'upi'], ['Card', 'card'], ['Pluxee', 'pluxee'], ['Cash (approx.)', 'cash'],
+    ['Expenses', 'expenses'], ['Owner Bills', 'owners'], ['Vendor Pay', 'vendors'], ['Staff Bills', 'staff'], ['Unbilled', 'unbilled'], ['Variance (net)', 'variance'], ['Days with variance over ₹100', 'varDays', 1]];
+  rows.forEach(function (r, i) {
+    var k = r[1], n = i + 5, st = r[2] ? 6 : (i < 2 ? 4 : 3);
+    var pa = A.p[k] ? (a[k] - A.p[k]) / Math.abs(A.p[k]) : '', pb = B.p[k] ? (b[k] - B.p[k]) / Math.abs(B.p[k]) : '';
+    S.push([{ v: r[0], s: i < 2 ? 10 : 0 }, { v: a[k], s: st }, { v: b[k], s: st }, { f: 'B' + n + '-C' + n, s: st }, k === 'avg' ? { v: '', s: 0 } : { f: 'B' + n + '+C' + n, s: st },
+      { v: pa === '' ? '' : pa, s: 5 }, { v: pb === '' ? '' : pb, s: 5 }, k === 'avg' || k === 'n' || k === 'varDays' ? { v: '', s: 0 } : { f: 'IF(B' + n + '+C' + n + '=0,"",B' + n + '/(B' + n + '+C' + n + '))', s: 5 }]);
+  });
+  var sumXml = mrXSheet_(S, [30, 16, 16, 15, 16, 16, 18, 16], mrXDataBar_('B5:C5', '6A35FF'));
+  var da = {}, db = {}; a.days.forEach(function (d) { da[d.date] = d.sale; }); b.days.forEach(function (d) { db[d.date] = d.sale; });
+  var dates = Object.keys(da).concat(Object.keys(db)).filter(function (x, i, arr) { return arr.indexOf(x) === i; }).sort();
+  var D = [{ ht: 26, cells: [{ v: 'Daily Final Sale — ' + A.name + ' vs ' + B.name + ' — ' + mrMonthName_(ym), s: 1 }, { v: '', s: 1 }, { v: '', s: 1 }, { v: '', s: 1 }, { v: '', s: 1 }, { v: '', s: 1 }] },
+    [{ v: 'DATE', s: 2 }, { v: 'DAY', s: 2 }, { v: A.name.toUpperCase(), s: 2 }, { v: B.name.toUpperCase(), s: 2 }, { v: 'GAP', s: 2 }, { v: 'TOTAL', s: 2 }]];
+  dates.forEach(function (dt, i) {
+    var n = i + 3;
+    D.push([{ v: dt }, { v: MR_DOW[mrDow_(dt)] }, da[dt] == null ? { v: '', s: 0 } : M(da[dt]), db[dt] == null ? { v: '', s: 0 } : M(db[dt]), { f: 'C' + n + '-D' + n, s: 3 }, { f: 'C' + n + '+D' + n, s: 4 }]);
+  });
+  var last = dates.length + 2;
+  D.push([{ v: 'TOTAL', s: 9 }, { v: dates.length + ' days', s: 9 }, { f: 'SUM(C3:C' + last + ')', s: 8 }, { f: 'SUM(D3:D' + last + ')', s: 8 }, { f: 'SUM(E3:E' + last + ')', s: 8 }, { f: 'SUM(F3:F' + last + ')', s: 8 }]);
+  var dailyXml = mrXSheet_(D, [12, 7, 16, 16, 14, 16], dates.length ? mrXDataBar_('C3:C' + last, '6A35FF') + mrXDataBar_('D3:D' + last, 'FF8744') : '');
+  var W = [{ ht: 26, cells: [{ v: 'Average sale by day of the week — ' + mrMonthName_(ym), s: 1 }, { v: '', s: 1 }, { v: '', s: 1 }, { v: '', s: 1 }] },
+    [{ v: 'DAY', s: 2 }, { v: A.name.toUpperCase() + ' AVG', s: 2 }, { v: B.name.toUpperCase() + ' AVG', s: 2 }, { v: 'GAP', s: 2 }]];
+  [1, 2, 3, 4, 5, 6, 0].forEach(function (i, r) {
+    var n = r + 3;
+    W.push([{ v: MR_DOW[i], s: 10 }, M(a.weekdayN[i] ? a.weekday[i] / a.weekdayN[i] : 0), M(b.weekdayN[i] ? b.weekday[i] / b.weekdayN[i] : 0), { f: 'B' + n + '-C' + n, s: 3 }]);
+  });
+  var wkXml = mrXSheet_(W, [12, 18, 20, 14], mrXDataBar_('B3:B9', '6A35FF') + mrXDataBar_('C3:C9', 'FF8744'));
+  return mrXPack_([{ name: 'Comparison', xml: sumXml }, { name: 'Daily', xml: dailyXml }, { name: 'Weekday', xml: wkXml }]);
 }
