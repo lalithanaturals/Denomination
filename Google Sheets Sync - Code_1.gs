@@ -1225,10 +1225,13 @@ function doGet(e) {
       var pb = e.parameter.branch || 'Gajuwaka', pall = mrLoadDays_();
       if (pb === 'compare') {
         var cs = MONTHLY_REPORT_BRANCHES.map(function (b) { return { name: b, c: mrStats_(pall, b, pm), p: mrStats_(pall, b, mrPrevYm_(pm)) }; });
-        return HtmlService.createHtmlOutput(mrCompareHtmlPop_(pm, cs[0], cs[1])).setTitle('Branch comparison — ' + mrMonthName_(pm));
+        var chtml = mrCompareHtmlPop_(pm, cs[0], cs[1]);
+        if (e.parameter.format === 'pdf') return ContentService.createTextOutput(Utilities.base64Encode(mrPdf_(chtml, 'c.pdf').getBytes())).setMimeType(ContentService.MimeType.TEXT);
+        return HtmlService.createHtmlOutput(chtml).setTitle('Branch comparison — ' + mrMonthName_(pm));
       }
       var pc0 = mrStats_(pall, pb, pm), pp0 = mrStats_(pall, pb, mrPrevYm_(pm)), pth = e.parameter.theme || '';
       var phtml = pth === 'pop' || pth === 'popdark' ? mrReportHtmlPop_(pb, pm, pc0, pp0, pth === 'popdark') : mrReportHtml_(pb, pm, pc0, pp0);
+      if (e.parameter.format === 'pdf') return ContentService.createTextOutput(Utilities.base64Encode(mrPdf_(phtml, 'p.pdf').getBytes())).setMimeType(ContentService.MimeType.TEXT);
       return HtmlService.createHtmlOutput(phtml).setTitle(pb + ' — ' + mrMonthName_(pm));
     }
     // ?type=monthly_report_days&month=2026-11 — compact day totals for this + previous month (read-only).
@@ -1327,7 +1330,40 @@ function sendMonthlyReports() {
 function sendMonthlyReportsNow() { return sendMonthlyReports(); }
 
 function mrPdf_(html, name) {
-  return Utilities.newBlob('<html><head><meta charset="utf-8"></head><body style="margin:0;background:#efefef;">' + html + '</body></html>', 'text/html', 'r.html').getAs('application/pdf').setName(name);
+  return Utilities.newBlob(mrPdfSafe_(html), 'text/html', 'r.html').getAs('application/pdf').setName(name);
+}
+// Google's HTML->PDF converter drops CSS backgrounds on <div>/<span> and
+// collapses empty sized blocks, so turn every coloured block into a table
+// cell with a bgcolor attribute (which it does print).
+function mrPdfSafe_(html) {
+  var bgOf = function (st) { var m = /background(?:-color)?:\s*(#[0-9a-fA-F]{3,8})/.exec(st); return m ? m[1] : ''; };
+  var num = function (st, k) { var m = new RegExp('(?:^|;)\\s*' + k + ':\\s*(\\d+)px').exec(st); return m ? +m[1] : 0; };
+  var box = function (w, h, col, extra) {
+    return '<table cellpadding="0" cellspacing="0" style="display:inline-table;vertical-align:middle;border-collapse:collapse;' + (extra || '') + '"><tr><td width="' + w + '" height="' + h + '" bgcolor="' + col + '" style="background-color:' + col + ';width:' + w + 'px;height:' + h + 'px;font-size:1px;line-height:1px;">&nbsp;</td></tr></table>';
+  };
+  // 1) sized coloured divs (chart bars)
+  html = html.replace(/<div style="([^"]*?)"><\/div>/g, function (all, st) {
+    var col = bgOf(st), w = num(st, 'width'), h = num(st, 'height');
+    if (!col || !h) return all;
+    var bd = /border:\s*([^;]+)/.exec(st);
+    return box(w || 4, h, col, (/margin:0 auto/.test(st) ? 'margin:0 auto;' : '') + (bd ? 'border:' + bd[1] + ';' : ''));
+  });
+  // 2) small square legend markers
+  html = html.replace(/<span style="(display:inline-block;width:(\d+)px;height:(\d+)px;[^"]*)"><\/span>/g, function (all, st, w, h) {
+    var col = bgOf(st); return col ? box(+w, +h, col, /border:/.test(st) ? 'border:1px solid #0d0d0d;' : '') : all;
+  });
+  // 3) coloured text pills
+  html = html.replace(/<span style="(background:[^"]*)">([^<]*)<\/span>/g, function (all, st, txt) {
+    var col = bgOf(st); if (!col) return all;
+    var rest = st.replace(/background(?:-color)?:[^;]+;?/, '');
+    return '<table cellpadding="0" cellspacing="0" style="display:inline-table;vertical-align:middle;"><tr><td bgcolor="' + col + '" style="background-color:' + col + ';' + rest + '">' + txt + '</td></tr></table>';
+  });
+  // 4) any td / tr / table with a CSS background also gets bgcolor
+  html = html.replace(/<(td|tr|table)([^>]*?) style="([^"]*)"/g, function (all, tag, attrs, st) {
+    var col = bgOf(st); if (!col || /bgcolor=/.test(attrs)) return all;
+    return '<' + tag + attrs + ' bgcolor="' + col + '" style="' + st + '"';
+  });
+  return '<html><head><meta charset="utf-8"></head><body style="margin:0;background-color:#efefef;" bgcolor="#efefef">' + html + '</body></html>';
 }
 function sendMonthlyReportsFor_(ym, opts) {
   opts = opts || {};
