@@ -1338,38 +1338,11 @@ function sendMonthlyReportsNow() { return sendMonthlyReports(); }
 function mrPdf_(html, name) {
   return Utilities.newBlob(mrPdfSafe_(html), 'text/html', 'r.html').getAs('application/pdf').setName(name);
 }
-// Google's HTML->PDF converter drops CSS backgrounds on <div>/<span> and
-// collapses empty sized blocks, so turn every coloured block into a table
-// cell with a bgcolor attribute (which it does print).
+// Google's HTML->PDF converter prints like Chrome with "background graphics"
+// switched off (no fills, light text dimmed). print-color-adjust:exact turns
+// them back on, so the PDF matches the on-screen NeoPOP design.
 function mrPdfSafe_(html) {
-  var bgOf = function (st) { var m = /background(?:-color)?:\s*(#[0-9a-fA-F]{3,8})/.exec(st); return m ? m[1] : ''; };
-  var num = function (st, k) { var m = new RegExp('(?:^|;)\\s*' + k + ':\\s*(\\d+)px').exec(st); return m ? +m[1] : 0; };
-  var box = function (w, h, col, extra) {
-    return '<table cellpadding="0" cellspacing="0" style="display:inline-table;vertical-align:middle;border-collapse:collapse;' + (extra || '') + '"><tr><td width="' + w + '" height="' + h + '" bgcolor="' + col + '" style="background-color:' + col + ';width:' + w + 'px;height:' + h + 'px;font-size:1px;line-height:1px;">&nbsp;</td></tr></table>';
-  };
-  // 1) sized coloured divs (chart bars)
-  html = html.replace(/<div style="([^"]*?)"><\/div>/g, function (all, st) {
-    var col = bgOf(st), w = num(st, 'width'), h = num(st, 'height');
-    if (!col || !h) return all;
-    var bd = /border:\s*([^;]+)/.exec(st);
-    return box(w || 4, h, col, (/margin:0 auto/.test(st) ? 'margin:0 auto;' : '') + (bd ? 'border:' + bd[1] + ';' : ''));
-  });
-  // 2) small square legend markers
-  html = html.replace(/<span style="(display:inline-block;width:(\d+)px;height:(\d+)px;[^"]*)"><\/span>/g, function (all, st, w, h) {
-    var col = bgOf(st); return col ? box(+w, +h, col, /border:/.test(st) ? 'border:1px solid #0d0d0d;' : '') : all;
-  });
-  // 3) coloured text pills
-  html = html.replace(/<span style="(background:[^"]*)">([^<]*)<\/span>/g, function (all, st, txt) {
-    var col = bgOf(st); if (!col) return all;
-    var rest = st.replace(/background(?:-color)?:[^;]+;?/, '');
-    return '<table cellpadding="0" cellspacing="0" style="display:inline-table;vertical-align:middle;"><tr><td bgcolor="' + col + '" style="background-color:' + col + ';' + rest + '">' + txt + '</td></tr></table>';
-  });
-  // 4) any td / tr / table with a CSS background also gets bgcolor
-  html = html.replace(/<(td|tr|table)([^>]*?) style="([^"]*)"/g, function (all, tag, attrs, st) {
-    var col = bgOf(st); if (!col || /bgcolor=/.test(attrs)) return all;
-    return '<' + tag + attrs + ' bgcolor="' + col + '" style="' + st + '"';
-  });
-  return '<html><head><meta charset="utf-8"></head><body style="margin:0;background-color:#efefef;" bgcolor="#efefef">' + html + '</body></html>';
+  return '<html><head><meta charset="utf-8"><style>@page{size:A4;margin:0}*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}body{margin:0;background:#efefef;}</style></head><body>' + html + '</body></html>';
 }
 function sendMonthlyReportsFor_(ym, opts) {
   opts = opts || {};
