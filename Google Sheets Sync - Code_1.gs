@@ -1223,7 +1223,16 @@ function doGet(e) {
     if (type === 'monthly_report_preview') {
       var pm = /^\d{4}-\d{2}$/.test(e.parameter.month || '') ? e.parameter.month : mrPrevYm_(Utilities.formatDate(new Date(), MR_TZ, 'yyyy-MM'));
       var pb = e.parameter.branch || 'Gajuwaka', pall = mrLoadDays_();
-      return HtmlService.createHtmlOutput(mrReportHtml_(pb, pm, mrStats_(pall, pb, pm), mrStats_(pall, pb, mrPrevYm_(pm)))).setTitle(pb + ' — ' + mrMonthName_(pm));
+      var pc0 = mrStats_(pall, pb, pm), pp0 = mrStats_(pall, pb, mrPrevYm_(pm)), pth = e.parameter.theme || '';
+      var phtml = pth === 'pop' || pth === 'popdark' ? mrReportHtmlPop_(pb, pm, pc0, pp0, pth === 'popdark') : mrReportHtml_(pb, pm, pc0, pp0);
+      return HtmlService.createHtmlOutput(phtml).setTitle(pb + ' — ' + mrMonthName_(pm));
+    }
+    // ?type=monthly_report_days&month=2026-11 — compact day totals for this + previous month (read-only).
+    if (type === 'monthly_report_days') {
+      var dm = /^\d{4}-\d{2}$/.test(e.parameter.month || '') ? e.parameter.month : mrPrevYm_(Utilities.formatDate(new Date(), MR_TZ, 'yyyy-MM'));
+      var dprev = mrPrevYm_(dm);
+      var dd = mrLoadDays_().filter(function (d) { var m = d.date.slice(0, 7); return m === dm || m === dprev; });
+      return ContentService.createTextOutput(JSON.stringify({ ok: true, days: dd })).setMimeType(ContentService.MimeType.JSON);
     }
 
     if (type === 'cash_locker') {
@@ -1627,4 +1636,135 @@ function mrXlsx_(branch, ym, c, p) {
   ].map(function (f) { return Utilities.newBlob(f[1], 'application/xml', f[0]); });
   var zip = Utilities.zip(blobs, 'report.xlsx');
   return Utilities.newBlob(zip.getBytes(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'report.xlsx');
+}
+
+// ---------- CRED NeoPOP report theme (light / dark) ----------
+// Same data as mrReportHtml_, styled like the Salary Book's NeoPOP theme:
+// flat black/white, square corners, coloured 3D "plunk" edges, neon lime.
+function mrReportHtmlPop_(branch, ym, c, p, dark) {
+  var K = dark ? { bg: '#0d0d0d', card: '#121212', alt: '#1a1a1a', fg: '#ffffff', mu: '#8a8a8a', ln: '#3d3d3d', bd: '#ffffff', bar: '#e5fe40', bar2: '#3d3d3d', hdr: '#000000', thBg: '#e5fe40', thFg: '#0d0d0d', totBg: '#e5fe40', totFg: '#0d0d0d' }
+                  : { bg: '#ffffff', card: '#ffffff', alt: '#f4f4f4', fg: '#0d0d0d', mu: '#5c5c5c', ln: '#d2d2d2', bd: '#0d0d0d', bar: '#0d0d0d', bar2: '#d2d2d2', hdr: '#0d0d0d', thBg: '#0d0d0d', thFg: '#ffffff', totBg: '#e5fe40', totFg: '#0d0d0d' };
+  var PUR = '#6a35ff', LIME = '#e5fe40', ORG = '#ff8744', GRN = '#06c270', RED = '#ee4d37';
+  var accent = branch.toLowerCase().indexOf('kurman') === 0 ? ORG : PUR;
+  var F = 'font-family:Helvetica,Arial,sans-serif;', SERIF = "font-family:'Bodoni Moda',Didot,'Times New Roman',Georgia,serif;";
+  var good = dark ? GRN : '#037a46', bad = RED;
+  var h = [];
+  function sec(t, col) { return '<tr><td style="padding:26px 26px 10px;"><table cellpadding="0" cellspacing="0"><tr><td style="width:12px;height:12px;background:' + (col || accent) + ';"></td><td style="padding-left:10px;font-size:12px;font-weight:bold;letter-spacing:2.5px;color:' + K.fg + ';">' + t.toUpperCase() + '</td></tr></table></td></tr>'; }
+  function pill(a, b) {
+    var pc = mrPct_(a, b), up = a - b >= 0;
+    if (pc == null) return '<span style="background:' + K.alt + ';color:' + K.mu + ';padding:3px 8px;font-size:11px;font-weight:bold;letter-spacing:1px;">NEW</span>';
+    return '<span style="background:' + (up ? GRN : RED) + ';color:#ffffff;padding:3px 8px;font-size:11px;font-weight:bold;letter-spacing:1px;">' + (up ? '▲ ' : '▼ ') + Math.abs(pc).toFixed(1) + '%</span>';
+  }
+  function hero(label, val, a, b, edge) {
+    return '<td width="50%" valign="top" style="background:' + K.card + ';border:2px solid ' + K.bd + ';border-right:7px solid ' + edge + ';border-bottom:7px solid ' + edge + ';padding:16px 18px;">' +
+      '<div style="font-size:10px;font-weight:bold;letter-spacing:2px;color:' + K.mu + ';">' + label + '</div>' +
+      '<div style="' + SERIF + 'font-size:34px;font-weight:bold;color:' + K.fg + ';margin:6px 0 8px;">' + val + '</div>' +
+      pill(a, b) + '<span style="font-size:12px;color:' + K.mu + ';padding-left:8px;">' + mrSigned_(a - b) + ' vs ' + mrShortMonth_(p.ym) + '</span></td>';
+  }
+  function hbar(frac, color, txt, sub, outline) {
+    var w = Math.max(1, Math.round(Math.min(1, frac) * 100));
+    return '<td><table width="100%" cellpadding="0" cellspacing="0"><tr><td width="' + w + '%" style="background:' + color + ';height:16px;' + (outline ? 'border:1px solid ' + K.bd + ';' : '') + '"></td><td style="height:16px;"></td></tr></table></td>' +
+      '<td width="160" style="font-size:11px;color:' + K.fg + ';white-space:nowrap;padding-left:6px;"><b>' + txt + '</b> <span style="color:' + K.mu + ';">' + sub + '</span></td>';
+  }
+  h.push('<div style="' + F + 'background:' + (dark ? '#000000' : '#efefef') + ';padding:18px;color:' + K.fg + ';">');
+  h.push('<table width="100%" cellpadding="0" cellspacing="0" style="max-width:760px;margin:0 auto;background:' + K.bg + ';border:2px solid ' + K.bd + ';">');
+  // header
+  h.push('<tr><td style="background:' + K.hdr + ';padding:22px 26px 20px;border-bottom:7px solid ' + LIME + ';">' +
+    '<table width="100%" cellpadding="0" cellspacing="0"><tr><td>' +
+    '<div style="color:' + LIME + ';font-size:11px;font-weight:bold;letter-spacing:3px;">LALITHA NATURALS · MONTHLY REPORT</div>' +
+    '<div style="' + SERIF + 'color:#ffffff;font-size:38px;font-weight:bold;margin-top:6px;">' + esc_(branch) + '</div>' +
+    '<div style="color:#bdbdbd;font-size:13px;margin-top:4px;letter-spacing:1px;">' + mrMonthName_(ym).toUpperCase() + '  ·  VS ' + mrMonthName_(p.ym).toUpperCase() + '</div></td>' +
+    '<td align="right" valign="top"><span style="display:inline-block;background:' + accent + ';color:#ffffff;font-size:11px;font-weight:bold;letter-spacing:2px;padding:7px 12px;border-right:4px solid #ffffff;border-bottom:4px solid #ffffff;">' + c.n + ' DAYS</span></td></tr></table></td></tr>');
+  if (!c.n) {
+    h.push('<tr><td style="padding:26px;font-size:14px;">No Daily Shift Register entries were saved for ' + esc_(branch) + ' in ' + mrMonthName_(ym) + '.</td></tr></table></div>');
+    return h.join('');
+  }
+  // heroes
+  h.push('<tr><td style="padding:24px 26px 4px;"><table width="100%" cellpadding="0" cellspacing="0"><tr>' +
+    hero('TOTAL FINAL SALE', inr_(c.sale), c.sale, p.sale, PUR) + '<td width="18"></td>' +
+    hero('AVERAGE SALE / DAY', inr_(c.avg), c.avg, p.avg, dark ? LIME : '#b9cf1c') + '</tr></table>' +
+    '<div style="font-size:11px;color:' + K.mu + ';margin-top:10px;">Average = total ÷ ' + c.n + ' days with a saved shift (of ' + c.calDays + '). ' + mrMonthName_(p.ym) + ': ' + inr_(p.sale) + ' over ' + p.n + ' days.</div></td></tr>');
+  // mini tiles
+  var tiles = [['EXPENSES', c.expenses, p.expenses, RED], ['OWNER BILLS', c.owners, p.owners, PUR], ['VENDOR PAY', c.vendors, p.vendors, ORG], ['UNBILLED', c.unbilled, p.unbilled, GRN]];
+  h.push('<tr><td style="padding:14px 26px 0;"><table width="100%" cellpadding="0" cellspacing="0"><tr>' + tiles.map(function (t, i) {
+    var d = t[1] - t[2];
+    return (i ? '<td width="12"></td>' : '') + '<td width="25%" valign="top" style="background:' + K.card + ';border:1px solid ' + K.bd + ';border-right:5px solid ' + t[3] + ';border-bottom:5px solid ' + t[3] + ';padding:10px 12px;">' +
+      '<div style="font-size:9px;font-weight:bold;letter-spacing:1.5px;color:' + K.mu + ';">' + t[0] + '</div>' +
+      '<div style="' + SERIF + 'font-size:20px;font-weight:bold;color:' + K.fg + ';margin-top:4px;">' + inr_(t[1]) + '</div>' +
+      '<div style="font-size:10px;color:' + K.mu + ';margin-top:2px;">' + mrSigned_(d) + ' vs ' + mrShortMonth_(p.ym) + '</div></td>';
+  }).join('') + '</tr></table></td></tr>');
+  // comparison table
+  h.push(sec('This month vs last month'));
+  var rows = [
+    ['Final Sale', c.sale, p.sale, 1], ['Average sale / day', c.avg, p.avg, 1], ['Software Sale', c.software, p.software, 1],
+    ['Days recorded', c.n, p.n, 0, true], ['UPI', c.upi, p.upi, 0], ['Card', c.card, p.card, 0], ['Cash (approx.)', c.cash, p.cash, 0],
+    ['Expenses', c.expenses, p.expenses, -1], ['Owner Bills', c.owners, p.owners, 0], ['Vendor Pay', c.vendors, p.vendors, 0],
+    ['Staff Bills', c.staff, p.staff, 0], ['Unbilled', c.unbilled, p.unbilled, 0], ['Variance (net)', c.variance, p.variance, 0, 'v'],
+    ['Days with variance over ₹100', c.varDays, p.varDays, -1, true]];
+  h.push('<tr><td style="padding:0 26px;"><table width="100%" cellpadding="8" cellspacing="0" style="border-collapse:collapse;font-size:12px;border:1px solid ' + K.bd + ';">' +
+    '<tr style="background:' + K.thBg + ';color:' + K.thFg + ';font-size:10px;letter-spacing:1.5px;"><td><b>ITEM</b></td><td align="right"><b>' + mrShortMonth_(ym).toUpperCase() + '</b></td><td align="right"><b>' + mrShortMonth_(p.ym).toUpperCase() + '</b></td><td align="right"><b>DIFFERENCE</b></td><td align="right"><b>CHANGE</b></td></tr>');
+  rows.forEach(function (r, i) {
+    var d = r[1] - r[2], pc = mrPct_(r[1], r[2]);
+    var ok = r[3] === 0 ? null : (r[3] > 0 ? d >= 0 : d <= 0);
+    var col = d === 0 || ok === null ? K.fg : (ok ? good : bad);
+    var fmt = r[4] === 'v' ? mrSigned_ : r[4] ? function (x) { return String(x); } : inr_;
+    var dtxt = r[4] === true ? (d > 0 ? '+' : '') + d : mrSigned_(d);
+    h.push('<tr style="border-top:1px solid ' + K.ln + ';' + (i % 2 ? 'background:' + K.alt + ';' : '') + (i < 2 ? 'font-weight:bold;' : '') + '"><td>' + r[0] + '</td><td align="right">' + fmt(r[1]) + '</td><td align="right" style="color:' + K.mu + ';">' + fmt(r[2]) + '</td>' +
+      '<td align="right" style="color:' + col + ';font-weight:bold;">' + dtxt + '</td><td align="right" style="color:' + col + ';font-weight:bold;">' + (pc == null ? '—' : (pc >= 0 ? '▲ ' : '▼ ') + Math.abs(pc).toFixed(1) + '%') + '</td></tr>');
+  });
+  h.push('</table></td></tr>');
+  // at a glance
+  h.push(sec('At a glance', PUR));
+  h.push('<tr><td style="padding:0 26px;"><table width="100%" cellpadding="3" cellspacing="0" style="font-size:12px;">');
+  [['Final Sale', c.sale, p.sale], ['Avg / day', c.avg, p.avg], ['Expenses', c.expenses, p.expenses], ['Owner Bills', c.owners, p.owners], ['Vendor Pay', c.vendors, p.vendors], ['Unbilled', c.unbilled, p.unbilled]].forEach(function (r) {
+    var mx = Math.max(r[1], r[2], 1);
+    h.push('<tr><td width="90" rowspan="2" style="font-weight:bold;letter-spacing:.5px;">' + r[0] + '</td>' + hbar(r[1] / mx, K.bar, inr_(r[1]), mrShortMonth_(ym)) + '</tr><tr>' + hbar(r[2] / mx, K.bar2, inr_(r[2]), mrShortMonth_(p.ym)) + '</tr><tr><td colspan="3" style="height:8px;"></td></tr>');
+  });
+  h.push('</table></td></tr>');
+  // daily chart
+  h.push(sec('Daily Final Sale — ' + mrMonthName_(ym), ORG));
+  var mx = Math.max.apply(null, c.days.map(function (d) { return d.sale; }).concat([1]));
+  var byDate = {}; c.days.forEach(function (d) { byDate[+d.date.slice(8, 10)] = d; });
+  var cw = Math.floor(680 / c.calDays) - 2, bars = '', labels = '';
+  for (var dn = 1; dn <= c.calDays; dn++) {
+    var d0 = byDate[dn], ht = d0 ? Math.max(2, Math.round(d0.sale / mx * 150)) : 0, isBest = d0 === c.best;
+    bars += '<td width="' + (cw + 2) + '" valign="bottom" align="center" style="height:165px;padding:0 1px;">' +
+      (d0 ? '<div style="width:' + (isBest ? cw - 2 : cw) + 'px;height:' + ht + 'px;background:' + (isBest ? LIME : d0.sale >= c.avg ? PUR : K.bar2) + ';' + (isBest ? 'border:1px solid ' + K.bd + ';' : '') + 'margin:0 auto;"></div>' : '<div style="font-size:8px;color:' + K.mu + ';">–</div>') + '</td>';
+    labels += '<td align="center" style="font-size:8px;color:' + K.mu + ';padding-top:4px;border-top:2px solid ' + K.bd + ';">' + dn + '</td>';
+  }
+  h.push('<tr><td style="padding:0 26px;"><table cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>' + bars + '</tr><tr>' + labels + '</tr></table>' +
+    '<div style="font-size:11px;color:' + K.mu + ';margin-top:8px;"><span style="display:inline-block;width:10px;height:10px;background:' + PUR + ';"></span> at or above ' + inr_(c.avg) + ' average &nbsp; ' +
+    '<span style="display:inline-block;width:10px;height:10px;background:' + K.bar2 + ';"></span> below average &nbsp; <span style="display:inline-block;width:10px;height:10px;background:' + LIME + ';border:1px solid ' + K.bd + ';"></span> best day</div>' +
+    '<table cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr>' +
+    '<td style="background:' + LIME + ';color:#0d0d0d;padding:8px 12px;font-size:12px;border-right:4px solid ' + K.bd + ';border-bottom:4px solid ' + K.bd + ';"><b>BEST</b> ' + mrDdMon_(c.best.date) + ' ' + MR_DOW[mrDow_(c.best.date)] + ' · <b>' + inr_(c.best.sale) + '</b></td><td width="14"></td>' +
+    '<td style="background:' + K.alt + ';color:' + K.fg + ';padding:8px 12px;font-size:12px;border:1px solid ' + K.ln + ';"><b>LOWEST</b> ' + mrDdMon_(c.low.date) + ' ' + MR_DOW[mrDow_(c.low.date)] + ' · <b>' + inr_(c.low.sale) + '</b></td></tr></table></td></tr>');
+  // weekday
+  h.push(sec('Average sale by day of the week', GRN));
+  var wAvg = c.weekday.map(function (v, i) { return c.weekdayN[i] ? Math.round(v / c.weekdayN[i]) : 0; }), wMax = Math.max.apply(null, wAvg.concat([1]));
+  h.push('<tr><td style="padding:0 26px;"><table width="100%" cellpadding="3" cellspacing="0" style="font-size:12px;">');
+  [1, 2, 3, 4, 5, 6, 0].forEach(function (i) {
+    h.push('<tr><td width="44" style="font-weight:bold;letter-spacing:1px;">' + MR_DOW[i].toUpperCase() + '</td>' + hbar(wAvg[i] / wMax, wAvg[i] === wMax ? GRN : K.bar, wAvg[i] ? inr_(wAvg[i]) : '—', c.weekdayN[i] + ' day' + (c.weekdayN[i] === 1 ? '' : 's')) + '</tr>');
+  });
+  h.push('</table></td></tr>');
+  // payment mix
+  h.push(sec('How customers paid', PUR));
+  var tot = Math.max(c.upi + c.card + c.pluxee + c.cash, 1), mix = [['UPI', c.upi, PUR], ['CASH', c.cash, GRN], ['CARD', c.card, ORG], ['PLUXEE', c.pluxee, '#ff5fa2']];
+  h.push('<tr><td style="padding:0 26px;"><table width="100%" cellpadding="0" cellspacing="0" style="border:2px solid ' + K.bd + ';"><tr>' +
+    mix.filter(function (m) { return m[1] > 0; }).map(function (m) { return '<td width="' + Math.max(1, Math.round(m[1] / tot * 100)) + '%" style="background:' + m[2] + ';height:26px;"></td>'; }).join('') + '</tr></table>' +
+    '<table cellpadding="0" cellspacing="0" style="margin-top:10px;font-size:11px;"><tr>' + mix.map(function (m) {
+      return '<td style="padding-right:16px;"><span style="display:inline-block;width:10px;height:10px;background:' + m[2] + ';"></span> <b>' + m[0] + '</b> ' + inr_(m[1]) + ' <span style="color:' + K.mu + ';">' + (m[1] / tot * 100).toFixed(0) + '%</span></td>';
+    }).join('') + '</tr></table><div style="font-size:10px;color:' + K.mu + ';margin-top:4px;">Cash = Final Sale minus UPI, Card and Pluxee.</div></td></tr>');
+  // daily table
+  h.push(sec('Day-by-day summary', ORG));
+  h.push('<tr><td style="padding:0 26px 24px;"><table width="100%" cellpadding="5" cellspacing="0" style="border-collapse:collapse;font-size:10.5px;border:1px solid ' + K.bd + ';">' +
+    '<tr style="background:' + K.thBg + ';color:' + K.thFg + ';font-size:9px;letter-spacing:1px;"><td><b>DATE</b></td><td><b>CASHIER</b></td><td align="right"><b>FINAL SALE</b></td><td align="right"><b>UPI</b></td><td align="right"><b>EXPENSES</b></td><td align="right"><b>OWNER</b></td><td align="right"><b>VENDOR</b></td><td align="right"><b>UNBILLED</b></td><td align="right"><b>VARIANCE</b></td></tr>');
+  c.days.forEach(function (d, i) {
+    h.push('<tr style="border-top:1px solid ' + K.ln + ';' + (i % 2 ? 'background:' + K.alt + ';' : '') + '"><td>' + mrDdMon_(d.date) + ' ' + MR_DOW[mrDow_(d.date)] + '</td><td>' + esc_(d.cashier) + '</td><td align="right"><b>' + inr_(d.sale) + '</b></td><td align="right">' + inr_(d.upi) + '</td>' +
+      '<td align="right">' + inr_(d.expenses) + '</td><td align="right">' + inr_(d.owners) + '</td><td align="right">' + inr_(d.vendors) + '</td><td align="right">' + inr_(d.unbilled) + '</td>' +
+      '<td align="right" style="font-weight:bold;color:' + (Math.abs(d.variance) > 100 ? RED : K.fg) + ';">' + (d.variance > 0 ? '+' : '') + d.variance + '</td></tr>');
+  });
+  h.push('<tr style="background:' + K.totBg + ';color:' + K.totFg + ';font-weight:bold;"><td colspan="2">TOTAL · ' + c.n + ' DAYS</td><td align="right">' + inr_(c.sale) + '</td><td align="right">' + inr_(c.upi) + '</td><td align="right">' + inr_(c.expenses) + '</td><td align="right">' + inr_(c.owners) + '</td><td align="right">' + inr_(c.vendors) + '</td><td align="right">' + inr_(c.unbilled) + '</td><td align="right">' + (c.variance > 0 ? '+' : '') + c.variance + '</td></tr>');
+  h.push('</table><div style="font-size:9px;color:' + K.mu + ';margin-top:14px;letter-spacing:1px;">GENERATED FROM THE DAILY SHIFT REGISTER · ' + Utilities.formatDate(new Date(), MR_TZ, 'dd MMM yyyy, hh:mm a').toUpperCase() + '</div></td></tr>');
+  h.push('</table></div>');
+  return h.join('');
 }
