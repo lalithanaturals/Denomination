@@ -1066,11 +1066,18 @@ function doPost(e) {
     // Health check — lets the app see which features this deployment has.
     if (body && body.type === 'ping') {
       return ContentService.createTextOutput(
-        JSON.stringify({ ok: true, type: 'ping', features: ['cash_added_email', 'revert_otp', 'cash_added_change_email', 'denomination_report_email', 'soiled_notes_email', 'low_change_email', 'locker_guard', 'locker_entry_email'] })
+        JSON.stringify({ ok: true, type: 'ping', features: ['cash_added_email', 'revert_otp', 'cash_added_change_email', 'denomination_report_email', 'soiled_notes_email', 'low_change_email', 'locker_guard', 'locker_entry_email', 'monthly_report'] })
       ).setMimeType(ContentService.MimeType.JSON);
     }
 
     // Cash Added — revert after Final Confirm: send / verify an email OTP.
+    // Monthly branch report — send now (owner PIN required).
+    if (body && body.type === 'monthly_report_send') {
+      if (String(body.pin) !== '1995') return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'bad_pin' })).setMimeType(ContentService.MimeType.JSON);
+      var mr = sendMonthlyReportsFor_(/^\d{4}-\d{2}$/.test(body.month || '') ? body.month : mrPrevYm_(Utilities.formatDate(new Date(), MR_TZ, 'yyyy-MM')), { to: body.to });
+      return ContentService.createTextOutput(JSON.stringify(mr)).setMimeType(ContentService.MimeType.JSON);
+    }
+
     if (body && body.type === 'send_revert_otp') {
       return ContentService.createTextOutput(
         JSON.stringify(sendRevertOtp_(body))
@@ -1212,6 +1219,13 @@ function doGet(e) {
     // ?type=cash_locker — returns the single shared Cash Locker state blob
     // (branch stock, soiled notes, transactions, transfers, vendor
     // payments) so every device/person works off the same numbers.
+    // ?type=monthly_report_preview&branch=Gajuwaka&month=2026-11 — view only, sends nothing.
+    if (type === 'monthly_report_preview') {
+      var pm = /^\d{4}-\d{2}$/.test(e.parameter.month || '') ? e.parameter.month : mrPrevYm_(Utilities.formatDate(new Date(), MR_TZ, 'yyyy-MM'));
+      var pb = e.parameter.branch || 'Gajuwaka', pall = mrLoadDays_();
+      return HtmlService.createHtmlOutput(mrReportHtml_(pb, pm, mrStats_(pall, pb, pm), mrStats_(pall, pb, mrPrevYm_(pm)))).setTitle(pb + ' — ' + mrMonthName_(pm));
+    }
+
     if (type === 'cash_locker') {
       var lockerRow = getLockerState_();
       return ContentService.createTextOutput(
@@ -1257,4 +1271,357 @@ function testEmailSetup() {
     'Lalitha Naturals - email test',
     'Email sending from the Shift Register is working. Cash Added confirmations and revert OTP codes will arrive at this address.');
   Logger.log('Test email sent to ' + CASH_ADDED_NOTIFY_EMAIL + '. Emails left today: ' + MailApp.getRemainingDailyQuota());
+}
+
+
+// =====================================================================
+// MONTHLY BRANCH REPORT — 1st of every month, 6 AM (Asia/Kolkata)
+// ---------------------------------------------------------------------
+// For EACH branch separately: one email with an Excel (.xlsx) and a PDF
+// of last month's Daily Shift Register summary — totals, average sale per
+// day, comparison with the month before (difference and %), daily sales,
+// weekday pattern and payment mix — plus a short WhatsApp summary.
+//
+// ONE-TIME SETUP (in the Apps Script editor):
+//   select "setupMonthlyReportTrigger" > Run > allow the permissions.
+// Test any time:  run "sendMonthlyReportsNow" (sends last month's report),
+// or open  <web-app-url>?type=monthly_report_preview&branch=Gajuwaka
+// to see the report page in the browser without sending anything.
+//
+// WhatsApp (free, via CallMeBot): from the phone 9177272585 send the
+// message  "I allow callmebot to send me messages"  to the CallMeBot
+// number shown on https://www.callmebot.com/blog/free-api-whatsapp-messages/
+// It replies with an API key. Then in the editor: Project Settings >
+// Script properties > add  CALLMEBOT_APIKEY = <that key>.
+// =====================================================================
+var MONTHLY_REPORT_EMAILS = 'kanthirava.b@gmail.com,lalithanaturals@gmail.com';
+var MONTHLY_REPORT_WHATSAPP = '919177272585';
+var MONTHLY_REPORT_BRANCHES = ['Gajuwaka', 'Kurmannapalem'];
+var MR_TZ = 'Asia/Kolkata';
+
+function setupMonthlyReportTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'sendMonthlyReports') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('sendMonthlyReports').timeBased().onMonthDay(1).atHour(6).nearMinute(0).inTimezone(MR_TZ).create();
+  Logger.log('Monthly report scheduled: 1st of every month, 6 AM ' + MR_TZ);
+}
+
+// Trigger handler: reports for the month that just ended.
+function sendMonthlyReports() {
+  return sendMonthlyReportsFor_(mrPrevYm_(Utilities.formatDate(new Date(), MR_TZ, 'yyyy-MM')));
+}
+function sendMonthlyReportsNow() { return sendMonthlyReports(); }
+
+function sendMonthlyReportsFor_(ym, opts) {
+  opts = opts || {};
+  var all = mrLoadDays_();
+  var sent = [], wa = [];
+  MONTHLY_REPORT_BRANCHES.forEach(function (branch) {
+    var cur = mrStats_(all, branch, ym), prev = mrStats_(all, branch, mrPrevYm_(ym));
+    var html = mrReportHtml_(branch, ym, cur, prev);
+    var base = 'Lalitha Naturals - ' + branch + ' - Monthly Report - ' + mrMonthName_(ym);
+    var pdf = Utilities.newBlob(html, 'text/html', 'r.html').getAs('application/pdf').setName(base + '.pdf');
+    var xlsx = mrXlsx_(branch, ym, cur, prev).setName(base + '.xlsx');
+    MailApp.sendEmail({
+      to: opts.to || MONTHLY_REPORT_EMAILS,
+      subject: '📊 ' + branch + ' — Monthly Report ' + mrMonthName_(ym) + ' | Sale ' + inr_(cur.sale) + ' (' + mrPctTxt_(cur.sale, prev.sale) + ')',
+      htmlBody: html,
+      attachments: [pdf, xlsx],
+      name: 'Lalitha Naturals'
+    });
+    sent.push(branch);
+    wa.push(mrWaBlock_(branch, cur, prev));
+  });
+  var waRes = mrSendWhatsApp_('*Lalitha Naturals — Monthly Report ' + mrMonthName_(ym) + '*\n\n' + wa.join('\n\n') + '\n\n📎 Excel + PDF sent by email.');
+  return { ok: true, month: ym, sent: sent, whatsapp: waRes };
+}
+
+// ---------- data ----------
+function mrLoadDays_() {
+  var sheet = getOrCreateSheet_();
+  var data = sheet.getDataRange().getValues();
+  var head = data[0], jIdx = head.indexOf('Full Record (JSON)');
+  var map = {};
+  for (var i = 1; i < data.length; i++) {
+    var r = data[i], rec = {};
+    try { rec = JSON.parse(r[jIdx] || '{}') || {}; } catch (e) { rec = {}; }
+    var date = normalizeDateValue_(r[0]).slice(0, 10), branch = String(r[1] || rec.branch || '').trim();
+    if (!date || !branch) continue;
+    var key = branch + '|' + date;
+    var d = map[key] || (map[key] = { date: date, branch: branch, cashier: '', sale: 0, software: 0, grand: 0, upi: 0, card: 0, pluxee: 0,
+      expenses: 0, owners: 0, vendors: 0, staff: 0, unbilled: 0, variance: 0, closing: 0, soiled: 0, entries: 0 });
+    d.entries++;
+    d.cashier = String(r[3] || rec.cashier || d.cashier);
+    d.sale += Number(rec.totalSale != null ? rec.totalSale : r[7]) || 0;
+    d.software += Number(rec.vasySale != null ? rec.vasySale : r[7]) || 0;
+    d.grand += Number(rec.grandTotal != null ? rec.grandTotal : r[4]) || 0;
+    d.upi += Number(rec.upiPay) || 0; d.card += Number(rec.cardPay) || 0; d.pluxee += Number(rec.pluxeePay) || 0;
+    d.expenses += sumField_(rec.expenses, 'amt'); d.owners += sumField_(rec.owners, 'amt'); d.vendors += sumField_(rec.vendors, 'amt');
+    d.staff += sumField_(rec.staffBills, 'amt'); d.unbilled += sumField_(rec.unbills, 'amt');
+    d.variance += Number(rec.variance != null ? rec.variance : r[8]) || 0;
+    d.closing = Number(rec.closingBal != null ? rec.closingBal : r[10]) || 0;
+    d.soiled += Number(rec.soiledTotal) || 0;
+  }
+  return Object.keys(map).map(function (k) { return map[k]; });
+}
+
+function mrStats_(all, branch, ym) {
+  var days = all.filter(function (d) { return d.branch.toLowerCase() === branch.toLowerCase() && d.date.slice(0, 7) === ym; })
+    .sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  var s = { ym: ym, days: days, n: days.length, sale: 0, software: 0, grand: 0, upi: 0, card: 0, pluxee: 0, expenses: 0, owners: 0, vendors: 0, staff: 0, unbilled: 0, variance: 0, soiled: 0,
+    varDays: 0, best: null, low: null, weekday: [0, 0, 0, 0, 0, 0, 0], weekdayN: [0, 0, 0, 0, 0, 0, 0] };
+  days.forEach(function (d) {
+    ['sale', 'software', 'grand', 'upi', 'card', 'pluxee', 'expenses', 'owners', 'vendors', 'staff', 'unbilled', 'variance', 'soiled'].forEach(function (k) { s[k] += d[k]; });
+    if (Math.abs(d.variance) > 100) s.varDays++;
+    if (!s.best || d.sale > s.best.sale) s.best = d;
+    if (!s.low || d.sale < s.low.sale) s.low = d;
+    var wd = mrDow_(d.date); s.weekday[wd] += d.sale; s.weekdayN[wd]++;
+  });
+  s.avg = s.n ? Math.round(s.sale / s.n) : 0;
+  s.digital = s.upi + s.card + s.pluxee;
+  s.cash = Math.max(0, s.sale - s.digital);
+  s.outflow = s.expenses + s.owners + s.vendors + s.staff;
+  s.calDays = mrDaysInMonth_(ym);
+  return s;
+}
+
+// ---------- helpers ----------
+function mrPrevYm_(ym) { var y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1; if (m < 1) { m = 12; y--; } return y + '-' + (m < 10 ? '0' : '') + m; }
+function mrDaysInMonth_(ym) { return new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate(); }
+function mrDow_(iso) { return new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)).getDay(); }
+function mrMonthName_(ym) { return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4); }
+function mrShortMonth_(ym) { return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+ym.slice(5, 7) - 1] + ' ' + ym.slice(2, 4); }
+function mrPct_(a, b) { return b ? (a - b) / Math.abs(b) * 100 : null; }
+function mrPctTxt_(a, b) { var p = mrPct_(a, b); return p == null ? 'new' : (p >= 0 ? '▲ ' : '▼ ') + Math.abs(p).toFixed(1) + '%'; }
+function mrSigned_(n) { return (n > 0 ? '+' : n < 0 ? '−' : '') + inr_(Math.abs(n)); }
+function mrDdMon_(iso) { return +iso.slice(8, 10) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+iso.slice(5, 7) - 1]; }
+var MR_DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+// ---------- report page (email body + PDF) ----------
+function mrReportHtml_(branch, ym, c, p) {
+  var accent = branch.toLowerCase().indexOf('kurman') === 0 ? '#6a35ff' : '#0b8f5a';
+  var F = 'font-family:Arial,Helvetica,sans-serif;';
+  var h = [];
+  h.push('<div style="' + F + 'background:#f4f5f7;padding:18px;color:#111827;">');
+  h.push('<table width="100%" cellpadding="0" cellspacing="0" style="max-width:760px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;">');
+  // header
+  h.push('<tr><td style="background:#111827;padding:20px 24px;border-bottom:5px solid ' + accent + ';">' +
+    '<div style="color:#9ca3af;font-size:11px;letter-spacing:2px;">LALITHA NATURALS · MONTHLY REPORT</div>' +
+    '<div style="color:#ffffff;font-size:26px;font-weight:bold;margin-top:4px;">' + esc_(branch) + '</div>' +
+    '<div style="color:#d1d5db;font-size:14px;margin-top:2px;">' + mrMonthName_(ym) + '  ·  compared with ' + mrMonthName_(p.ym) + '</div></td></tr>');
+  if (!c.n) {
+    h.push('<tr><td style="padding:24px;font-size:14px;">No Daily Shift Register entries were saved for ' + esc_(branch) + ' in ' + mrMonthName_(ym) + '.</td></tr></table></div>');
+    return h.join('');
+  }
+  // hero: total + avg
+  h.push('<tr><td style="padding:20px 24px 6px;"><table width="100%" cellpadding="0" cellspacing="0"><tr>' +
+    mrHero_('TOTAL FINAL SALE', inr_(c.sale), c.sale, p.sale, accent) + '<td width="14"></td>' +
+    mrHero_('AVERAGE SALE / DAY', inr_(c.avg), c.avg, p.avg, accent) + '</tr></table>' +
+    '<div style="font-size:11px;color:#6b7280;margin-top:6px;">Average = total ÷ ' + c.n + ' days with a saved shift (of ' + c.calDays + ' days). ' +
+    mrMonthName_(p.ym) + ': ' + inr_(p.sale) + ' over ' + p.n + ' days.</div></td></tr>');
+  // comparison table
+  var rows = [
+    ['Final Sale', c.sale, p.sale, 1], ['Average sale / day', c.avg, p.avg, 1], ['Software Sale', c.software, p.software, 1],
+    ['Days recorded', c.n, p.n, 0, true], ['UPI', c.upi, p.upi, 0], ['Card', c.card, p.card, 0], ['Cash (approx.)', c.cash, p.cash, 0],
+    ['Expenses', c.expenses, p.expenses, -1], ['Owner Bills', c.owners, p.owners, 0], ['Vendor Pay', c.vendors, p.vendors, 0],
+    ['Staff Bills', c.staff, p.staff, 0], ['Unbilled', c.unbilled, p.unbilled, 0], ['Variance (net)', c.variance, p.variance, 0, 'v'],
+    ['Days with variance over ₹100', c.varDays, p.varDays, -1, true]
+  ];
+  h.push(mrSection_('This month vs last month'));
+  h.push('<tr><td style="padding:0 24px;"><table width="100%" cellpadding="7" cellspacing="0" style="border-collapse:collapse;font-size:13px;">' +
+    '<tr style="background:#f3f4f6;color:#6b7280;font-size:11px;"><td><b>ITEM</b></td><td align="right"><b>' + mrShortMonth_(ym).toUpperCase() + '</b></td><td align="right"><b>' + mrShortMonth_(p.ym).toUpperCase() + '</b></td><td align="right"><b>DIFFERENCE</b></td><td align="right"><b>CHANGE</b></td></tr>');
+  rows.forEach(function (r, i) {
+    var d = r[1] - r[2], pc = mrPct_(r[1], r[2]);
+    var good = r[3] === 0 ? null : (r[3] > 0 ? d >= 0 : d <= 0);
+    var col = d === 0 || good === null ? '#374151' : (good ? '#047857' : '#b91c1c');
+    var fmt = r[4] === 'v' ? function (x) { return mrSigned_(x); } : r[4] ? function (x) { return String(x); } : inr_;
+    var dtxt = r[4] === true ? (d > 0 ? '+' : '') + d : mrSigned_(d);
+    h.push('<tr style="border-bottom:1px solid #eef0f3;' + (i < 2 ? 'font-weight:bold;' : '') + '"><td>' + r[0] + '</td><td align="right">' + fmt(r[1]) + '</td><td align="right" style="color:#6b7280;">' + fmt(r[2]) + '</td>' +
+      '<td align="right" style="color:' + col + ';">' + dtxt + '</td><td align="right" style="color:' + col + ';">' + (pc == null ? '—' : (pc >= 0 ? '▲ ' : '▼ ') + Math.abs(pc).toFixed(1) + '%') + '</td></tr>');
+  });
+  h.push('</table></td></tr>');
+  // pictorial: this vs last month bars
+  h.push(mrSection_('At a glance'));
+  var cmp = [['Final Sale', c.sale, p.sale], ['Avg / day', c.avg, p.avg], ['Expenses', c.expenses, p.expenses], ['Owner Bills', c.owners, p.owners], ['Vendor Pay', c.vendors, p.vendors], ['Unbilled', c.unbilled, p.unbilled]];
+  h.push('<tr><td style="padding:0 24px;"><table width="100%" cellpadding="3" cellspacing="0" style="font-size:12px;">');
+  cmp.forEach(function (r) {
+    var mx = Math.max(r[1], r[2], 1);
+    h.push('<tr><td width="88" rowspan="2" style="color:#374151;"><b>' + r[0] + '</b></td>' + mrHBar_(r[1] / mx, accent, inr_(r[1]), mrShortMonth_(ym)) + '</tr><tr>' + mrHBar_(r[2] / mx, '#cbd5e1', inr_(r[2]), mrShortMonth_(p.ym)) + '</tr>' +
+      '<tr><td colspan="3" style="height:6px;"></td></tr>');
+  });
+  h.push('</table></td></tr>');
+  // daily sales chart
+  h.push(mrSection_('Daily Final Sale — ' + mrMonthName_(ym)));
+  var mx = Math.max.apply(null, c.days.map(function (d) { return d.sale; }).concat([1]));
+  var byDate = {}; c.days.forEach(function (d) { byDate[+d.date.slice(8, 10)] = d; });
+  var cw = Math.floor(680 / c.calDays) - 2, bars = '', labels = '';
+  for (var dn = 1; dn <= c.calDays; dn++) {
+    var d0 = byDate[dn];
+    var ht = d0 ? Math.max(2, Math.round(d0.sale / mx * 150)) : 0;
+    bars += '<td width="' + (cw + 2) + '" valign="bottom" align="center" style="height:165px;padding:0 1px;">' + (d0 === c.best ? '<div style="font-size:9px;color:#b45309;">★</div>' : '') +
+      (d0 ? '<div style="width:' + cw + 'px;height:' + ht + 'px;background:' + (d0.sale >= c.avg ? accent : '#9ca3af') + ';margin:0 auto;"></div>' : '<div style="font-size:8px;color:#d1d5db;">–</div>') + '</td>';
+    labels += '<td align="center" style="font-size:8px;color:#6b7280;padding-top:3px;border-top:1px solid #9ca3af;">' + dn + '</td>';
+  }
+  h.push('<tr><td style="padding:0 24px;"><table cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>' + bars + '</tr><tr>' + labels + '</tr></table>' +
+    '<div style="font-size:11px;color:#6b7280;margin-top:6px;"><span style="display:inline-block;width:10px;height:10px;background:' + accent + ';"></span> at or above the ' + inr_(c.avg) + ' daily average &nbsp; ' +
+    '<span style="display:inline-block;width:10px;height:10px;background:#9ca3af;"></span> below average &nbsp; ★ best day</div>' +
+    '<div style="font-size:12px;margin-top:8px;">Best day: <b>' + mrDdMon_(c.best.date) + ' (' + MR_DOW[mrDow_(c.best.date)] + ') — ' + inr_(c.best.sale) + '</b> &nbsp;·&nbsp; Lowest day: <b>' + mrDdMon_(c.low.date) + ' (' + MR_DOW[mrDow_(c.low.date)] + ') — ' + inr_(c.low.sale) + '</b></div></td></tr>');
+  // weekday pattern
+  h.push(mrSection_('Average sale by day of the week'));
+  var wAvg = c.weekday.map(function (v, i) { return c.weekdayN[i] ? Math.round(v / c.weekdayN[i]) : 0; });
+  var wMax = Math.max.apply(null, wAvg.concat([1]));
+  h.push('<tr><td style="padding:0 24px;"><table width="100%" cellpadding="3" cellspacing="0" style="font-size:12px;">');
+  [1, 2, 3, 4, 5, 6, 0].forEach(function (i) {
+    h.push('<tr><td width="40"><b>' + MR_DOW[i] + '</b></td>' + mrHBar_(wAvg[i] / wMax, wAvg[i] === wMax ? accent : '#93c5fd', wAvg[i] ? inr_(wAvg[i]) : '—', c.weekdayN[i] + ' day' + (c.weekdayN[i] === 1 ? '' : 's')) + '</tr>');
+  });
+  h.push('</table></td></tr>');
+  // payment mix
+  h.push(mrSection_('How customers paid'));
+  var tot = Math.max(c.upi + c.card + c.pluxee + c.cash, 1), mix = [['UPI', c.upi, '#6a35ff'], ['Cash', c.cash, '#0b8f5a'], ['Card', c.card, '#f59e0b'], ['Pluxee', c.pluxee, '#ec4899']];
+  h.push('<tr><td style="padding:0 24px;"><table width="100%" cellpadding="0" cellspacing="0" style="height:22px;"><tr>' +
+    mix.filter(function (m) { return m[1] > 0; }).map(function (m) { return '<td width="' + Math.max(1, Math.round(m[1] / tot * 100)) + '%" style="background:' + m[2] + ';height:22px;"></td>'; }).join('') + '</tr></table>' +
+    '<div style="font-size:12px;margin-top:6px;">' + mix.map(function (m) { return '<span style="display:inline-block;width:10px;height:10px;background:' + m[2] + ';"></span> ' + m[0] + ' ' + inr_(m[1]) + ' (' + (m[1] / tot * 100).toFixed(0) + '%)'; }).join(' &nbsp; ') + '</div>' +
+    '<div style="font-size:11px;color:#6b7280;margin-top:4px;">Cash is worked out as Final Sale minus UPI, Card and Pluxee.</div></td></tr>');
+  // daily table
+  h.push(mrSection_('Day-by-day summary'));
+  h.push('<tr><td style="padding:0 24px 20px;"><table width="100%" cellpadding="5" cellspacing="0" style="border-collapse:collapse;font-size:11px;">' +
+    '<tr style="background:#f3f4f6;color:#6b7280;"><td><b>DATE</b></td><td><b>CASHIER</b></td><td align="right"><b>FINAL SALE</b></td><td align="right"><b>UPI</b></td><td align="right"><b>EXPENSES</b></td><td align="right"><b>OWNER</b></td><td align="right"><b>VENDOR</b></td><td align="right"><b>UNBILLED</b></td><td align="right"><b>VARIANCE</b></td></tr>');
+  c.days.forEach(function (d, i) {
+    h.push('<tr style="border-bottom:1px solid #eef0f3;' + (i % 2 ? 'background:#fafafa;' : '') + '"><td>' + mrDdMon_(d.date) + ' ' + MR_DOW[mrDow_(d.date)] + '</td><td>' + esc_(d.cashier) + '</td><td align="right"><b>' + inr_(d.sale) + '</b></td><td align="right">' + inr_(d.upi) + '</td>' +
+      '<td align="right">' + inr_(d.expenses) + '</td><td align="right">' + inr_(d.owners) + '</td><td align="right">' + inr_(d.vendors) + '</td><td align="right">' + inr_(d.unbilled) + '</td>' +
+      '<td align="right" style="color:' + (Math.abs(d.variance) > 100 ? '#b91c1c' : '#374151') + ';">' + (d.variance > 0 ? '+' : '') + d.variance + '</td></tr>');
+  });
+  h.push('<tr style="background:#111827;color:#fff;font-weight:bold;"><td colspan="2">TOTAL (' + c.n + ' days)</td><td align="right">' + inr_(c.sale) + '</td><td align="right">' + inr_(c.upi) + '</td><td align="right">' + inr_(c.expenses) + '</td><td align="right">' + inr_(c.owners) + '</td><td align="right">' + inr_(c.vendors) + '</td><td align="right">' + inr_(c.unbilled) + '</td><td align="right">' + (c.variance > 0 ? '+' : '') + c.variance + '</td></tr>');
+  h.push('</table><div style="font-size:10px;color:#9ca3af;margin-top:12px;">Generated automatically from the Daily Shift Register on ' + Utilities.formatDate(new Date(), MR_TZ, 'dd MMM yyyy, hh:mm a') + '. Excel and PDF copies are attached.</div></td></tr>');
+  h.push('</table></div>');
+  return h.join('');
+}
+function mrSection_(t) { return '<tr><td style="padding:20px 24px 8px;"><div style="font-size:12px;font-weight:bold;letter-spacing:1.5px;color:#111827;border-left:4px solid #111827;padding-left:8px;">' + t.toUpperCase() + '</div></td></tr>'; }
+function mrHero_(label, val, a, b, accent) {
+  var d = a - b, pc = mrPct_(a, b), up = d >= 0;
+  return '<td width="50%" style="background:#f9fafb;border:1px solid #e5e7eb;border-top:4px solid ' + accent + ';padding:14px 16px;">' +
+    '<div style="font-size:11px;color:#6b7280;letter-spacing:1px;">' + label + '</div>' +
+    '<div style="font-size:28px;font-weight:bold;margin-top:4px;color:#111827;">' + val + '</div>' +
+    '<div style="font-size:13px;margin-top:4px;color:' + (up ? '#047857' : '#b91c1c') + ';"><b>' + (pc == null ? 'new' : (up ? '▲ ' : '▼ ') + Math.abs(pc).toFixed(1) + '%') + '</b> &nbsp;' + mrSigned_(d) + ' vs last month</div></td>';
+}
+function mrHBar_(frac, color, valTxt, sub) {
+  var w = Math.max(1, Math.round(Math.min(1, frac) * 100));
+  return '<td><table width="100%" cellpadding="0" cellspacing="0"><tr><td width="' + w + '%" style="background:' + color + ';height:14px;"></td><td style="height:14px;"></td></tr></table></td>' +
+    '<td width="150" style="font-size:11px;color:#374151;white-space:nowrap;"><b>' + valTxt + '</b> <span style="color:#9ca3af;">' + sub + '</span></td>';
+}
+
+// ---------- WhatsApp ----------
+function mrWaBlock_(branch, c, p) {
+  if (!c.n) return '🏬 *' + branch + '*: no entries this month.';
+  return '🏬 *' + branch + '*\n' +
+    '• Final Sale: ' + inr_(c.sale) + ' (' + mrPctTxt_(c.sale, p.sale) + ', ' + mrSigned_(c.sale - p.sale) + ')\n' +
+    '• Avg / day: ' + inr_(c.avg) + ' (' + mrPctTxt_(c.avg, p.avg) + ')\n' +
+    '• Days: ' + c.n + ' · Best: ' + mrDdMon_(c.best.date) + ' ' + inr_(c.best.sale) + '\n' +
+    '• Expenses: ' + inr_(c.expenses) + ' · Owner: ' + inr_(c.owners) + ' · Vendor: ' + inr_(c.vendors) + '\n' +
+    '• Unbilled: ' + inr_(c.unbilled) + ' · Variance: ' + (c.variance > 0 ? '+' : '') + c.variance;
+}
+function mrSendWhatsApp_(text) {
+  var key = PropertiesService.getScriptProperties().getProperty('CALLMEBOT_APIKEY');
+  if (!key) return 'skipped (CALLMEBOT_APIKEY not set)';
+  try {
+    var r = UrlFetchApp.fetch('https://api.callmebot.com/whatsapp.php?phone=' + MONTHLY_REPORT_WHATSAPP + '&text=' + encodeURIComponent(text) + '&apikey=' + encodeURIComponent(key), { muteHttpExceptions: true });
+    return 'HTTP ' + r.getResponseCode();
+  } catch (e) { return 'error: ' + e; }
+}
+
+// ---------- Excel (.xlsx built directly, no Drive needed) ----------
+function mrXlsx_(branch, ym, c, p) {
+  var esc = function (v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var col = function (i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  // cell: {v, s(style id), f(formula)}
+  function sheetXml(rows, widths, extra) {
+    var x = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'];
+    x.push('<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>');
+    x.push('<cols>' + widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols><sheetData>');
+    rows.forEach(function (r, ri) {
+      x.push('<row r="' + (ri + 1) + '"' + (r.ht ? ' ht="' + r.ht + '" customHeight="1"' : '') + '>');
+      (r.cells || r).forEach(function (cl, ci) {
+        if (cl == null) return;
+        var o = typeof cl === 'object' ? cl : { v: cl }, ref = col(ci) + (ri + 1), s = o.s ? ' s="' + o.s + '"' : '';
+        if (o.f) x.push('<c r="' + ref + '"' + s + '><f>' + esc(o.f) + '</f></c>');
+        else if (typeof o.v === 'number') x.push('<c r="' + ref + '"' + s + '><v>' + o.v + '</v></c>');
+        else if (o.v === '' || o.v == null) x.push('<c r="' + ref + '"' + s + '/>');
+        else x.push('<c r="' + ref + '"' + s + ' t="inlineStr"><is><t xml:space="preserve">' + esc(o.v) + '</t></is></c>');
+      });
+      x.push('</row>');
+    });
+    x.push('</sheetData>' + (extra || '') + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>');
+    return x.join('');
+  }
+  function dataBar(ref, rgb) {
+    return '<conditionalFormatting sqref="' + ref + '"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF' + rgb + '"/></dataBar></cfRule></conditionalFormatting>';
+  }
+  // styles: 0 normal, 1 title, 2 header, 3 money, 4 money bold, 5 pct, 6 int, 7 subtitle, 8 total row money, 9 total label, 10 date text, 11 green pct, 12 red pct
+  var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<numFmts count="2"><numFmt numFmtId="164" formatCode="[&gt;=100000]&quot;₹&quot;##\\,##\\,##0;[&lt;0]&quot;-₹&quot;##,##0;&quot;₹&quot;##,##0"/><numFmt numFmtId="165" formatCode="+0.0%;[Red]-0.0%;0.0%"/></numFmts>' +
+    '<fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="16"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FF6B7280"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>' +
+    '<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF111827"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F4F6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF374151"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFE5E7EB"/></bottom><diagonal/></border></borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="12">' +
+    '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1"/>' +
+    '<xf xfId="0" numFmtId="0" fontId="1" fillId="2" borderId="0" applyFont="1" applyFill="1"/>' +
+    '<xf xfId="0" numFmtId="0" fontId="2" fillId="3" borderId="1" applyFont="1" applyFill="1" applyBorder="1"/>' +
+    '<xf xfId="0" numFmtId="164" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1"/>' +
+    '<xf xfId="0" numFmtId="164" fontId="3" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1"/>' +
+    '<xf xfId="0" numFmtId="165" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1"/>' +
+    '<xf xfId="0" numFmtId="1" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1"/>' +
+    '<xf xfId="0" numFmtId="0" fontId="4" fillId="4" borderId="0" applyFont="1" applyFill="1"/>' +
+    '<xf xfId="0" numFmtId="164" fontId="4" fillId="2" borderId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>' +
+    '<xf xfId="0" numFmtId="0" fontId="4" fillId="2" borderId="0" applyFont="1" applyFill="1"/>' +
+    '<xf xfId="0" numFmtId="0" fontId="3" fillId="0" borderId="1" applyFont="1" applyBorder="1"/>' +
+    '<xf xfId="0" numFmtId="1" fontId="4" fillId="2" borderId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>' +
+    '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  var M = function (v) { return { v: Math.round(v || 0), s: 3 }; };
+  // Sheet 1: Summary
+  var S = [];
+  S.push({ ht: 28, cells: [{ v: 'Lalitha Naturals — ' + branch + ' — Monthly Report ' + mrMonthName_(ym), s: 1 }, { v: '', s: 1 }, { v: '', s: 1 }, { v: '', s: 1 }, { v: '', s: 1 }] });
+  S.push([{ v: 'Compared with ' + mrMonthName_(p.ym) + '. Average sale/day = Final Sale ÷ days with a saved shift.', s: 0 }]);
+  S.push([]);
+  S.push([{ v: 'ITEM', s: 2 }, { v: mrShortMonth_(ym).toUpperCase(), s: 2 }, { v: mrShortMonth_(p.ym).toUpperCase(), s: 2 }, { v: 'DIFFERENCE', s: 2 }, { v: 'CHANGE %', s: 2 }]);
+  var items = [['Final Sale', c.sale, p.sale], ['Average sale / day', c.avg, p.avg], ['Software Sale', c.software, p.software], ['Days recorded', c.n, p.n, 1],
+    ['UPI', c.upi, p.upi], ['Card', c.card, p.card], ['Pluxee', c.pluxee, p.pluxee], ['Cash (approx.)', c.cash, p.cash], ['Expenses', c.expenses, p.expenses], ['Owner Bills', c.owners, p.owners],
+    ['Vendor Pay', c.vendors, p.vendors], ['Staff Bills', c.staff, p.staff], ['Unbilled', c.unbilled, p.unbilled], ['Variance (net)', c.variance, p.variance], ['Days with variance over ₹100', c.varDays, p.varDays, 1]];
+  items.forEach(function (it, i) {
+    var r = i + 5, isInt = it[3];
+    S.push([{ v: it[0], s: i < 2 ? 10 : 0 }, { v: it[1], s: isInt ? 6 : (i < 2 ? 4 : 3) }, { v: it[2], s: isInt ? 6 : 3 }, { f: 'B' + r + '-C' + r, s: isInt ? 6 : 3 }, { f: 'IF(C' + r + '=0,"",(B' + r + '-C' + r + ')/ABS(C' + r + '))', s: 5 }]);
+  });
+  S.push([]);
+  S.push([{ v: 'Best day', s: 10 }, { v: c.best ? mrDdMon_(c.best.date) + ' (' + MR_DOW[mrDow_(c.best.date)] + ')' : '-' }, c.best ? M(c.best.sale) : '']);
+  S.push([{ v: 'Lowest day', s: 10 }, { v: c.low ? mrDdMon_(c.low.date) + ' (' + MR_DOW[mrDow_(c.low.date)] + ')' : '-' }, c.low ? M(c.low.sale) : '']);
+  var sumXml = sheetXml(S, [34, 16, 16, 16, 12], dataBar('B5:C6', '0B8F5A'));
+  // Sheet 2: Daily
+  var D = [];
+  var hd = ['Date', 'Day', 'Cashier', 'Final Sale', 'Software Sale', 'Grand Total', 'UPI', 'Card', 'Pluxee', 'Expenses', 'Owner Bills', 'Vendor Pay', 'Staff Bills', 'Unbilled', 'Variance', 'Closing Bal', 'Soiled'];
+  D.push({ ht: 26, cells: [{ v: branch + ' — Daily Shift Register — ' + mrMonthName_(ym), s: 1 }].concat(hd.slice(1).map(function () { return { v: '', s: 1 }; })) });
+  D.push(hd.map(function (t) { return { v: t.toUpperCase(), s: 2 }; }));
+  c.days.forEach(function (d) {
+    D.push([{ v: d.date, s: 0 }, { v: MR_DOW[mrDow_(d.date)], s: 0 }, { v: d.cashier, s: 0 }, { v: d.sale, s: 4 }, M(d.software), M(d.grand), M(d.upi), M(d.card), M(d.pluxee), M(d.expenses), M(d.owners), M(d.vendors), M(d.staff), M(d.unbilled), M(d.variance), M(d.closing), M(d.soiled)]);
+  });
+  var last = c.days.length + 2, tr = [{ v: 'TOTAL', s: 9 }, { v: c.n + ' days', s: 9 }, { v: 'Avg/day', s: 9 }];
+  for (var k = 3; k < hd.length; k++) tr.push(k === 15 ? { v: '', s: 9 } : { f: 'SUM(' + col(k) + '3:' + col(k) + last + ')', s: 8 });
+  D.push(tr);
+  D.push([{ v: '', s: 0 }, { v: '', s: 0 }, { v: 'Average / day', s: 10 }, { f: 'IFERROR(AVERAGE(D3:D' + last + '),0)', s: 4 }]);
+  var dailyXml = sheetXml(D, [12, 7, 18, 14, 14, 14, 12, 10, 10, 12, 12, 12, 12, 12, 11, 12, 10], c.days.length ? dataBar('D3:D' + last, '0B8F5A') + dataBar('J3:J' + last, 'EF4444') : '');
+  // Sheet 3: Weekday
+  var W = [{ ht: 26, cells: [{ v: 'Average sale by day of the week — ' + mrMonthName_(ym), s: 1 }, { v: '', s: 1 }, { v: '', s: 1 }, { v: '', s: 1 }] },
+    [{ v: 'DAY', s: 2 }, { v: 'DAYS', s: 2 }, { v: 'TOTAL SALE', s: 2 }, { v: 'AVERAGE SALE', s: 2 }]];
+  [1, 2, 3, 4, 5, 6, 0].forEach(function (i) { W.push([{ v: MR_DOW[i], s: 10 }, { v: c.weekdayN[i], s: 6 }, M(c.weekday[i]), M(c.weekdayN[i] ? c.weekday[i] / c.weekdayN[i] : 0)]); });
+  var wkXml = sheetXml(W, [12, 8, 16, 16], dataBar('D3:D9', '6A35FF'));
+  // package
+  var blobs = [
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Summary" sheetId="1" r:id="rId1"/><sheet name="Daily" sheetId="2" r:id="rId2"/><sheet name="Weekday" sheetId="3" r:id="rId3"/></sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', styles],
+    ['xl/worksheets/sheet1.xml', sumXml], ['xl/worksheets/sheet2.xml', dailyXml], ['xl/worksheets/sheet3.xml', wkXml]
+  ].map(function (f) { return Utilities.newBlob(f[1], 'application/xml', f[0]); });
+  var zip = Utilities.zip(blobs, 'report.xlsx');
+  return Utilities.newBlob(zip.getBytes(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'report.xlsx');
 }
